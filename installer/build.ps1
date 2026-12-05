@@ -23,6 +23,8 @@ foreach ($name in @("sky_hook.dll", "config.json", "badges.txt", "使用说明.t
 $assets = Join-Path $stage "Assets"
 New-Item -ItemType Directory -Path $assets -Force | Out-Null
 Copy-Item (Join-Path $root "src\SkyBadge\Assets\app.ico") (Join-Path $assets "app.ico") -Force
-Copy-Item (Join-Path $root "src\SkyBadge\Assets\BadgeIcons") (Join-Path $assets "BadgeIcons") -Recurse -Force
+$icons = Join-Path $assets "BadgeIcons"
+New-Item -ItemType Directory -Path $icons -Force | Out-Null
+Copy-Item (Join-Path $root "src\SkyBadge\Assets\BadgeIcons\*") $icons -Force
 
 Write-Output "staged: $stage"

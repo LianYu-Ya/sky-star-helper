@@ -33,11 +33,40 @@ public partial class App : Application
             return;
         }
 
+        if (!SingleInstanceGuard.TryAcquire(out var guard))
+        {
+            Shutdown();
+            return;
+        }
+
+        _singleInstance = guard;
+        if (_singleInstance is not null)
+            _singleInstance.Activated += () => Dispatcher.BeginInvoke(ActivateExistingWindow);
+
         var window = new MainWindow();
         MainWindow = window;
         var pageArg = e.Args.FirstOrDefault(a => a.StartsWith("--page=", StringComparison.OrdinalIgnoreCase));
         if (pageArg is not null) window.PendingPage = pageArg["--page=".Length..];
         window.Show();
+    }
+
+    private static SingleInstanceGuard? _singleInstance;
+
+    private void ActivateExistingWindow()
+    {
+        if (MainWindow is not MainWindow window) return;
+        if (!window.IsVisible) window.ShowFromTray();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Activate();
+        window.Topmost = true;
+        window.Topmost = false;
+        window.Focus();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _singleInstance?.Dispose();
+        base.OnExit(e);
     }
 
     private static void ClearTabFocusVisual(object sender, RoutedEventArgs e)

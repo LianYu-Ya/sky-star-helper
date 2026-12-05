@@ -175,7 +175,7 @@ public sealed class SettingsPageViewModel : ObservableObject
         _ => null,
     };
 
-    private const string GitHubRepositoryUrl = "https://github.com";
+    private const string GitHubRepositoryUrl = "https://github.com/LianYu-Ya/sky-star-helper";
 
     private void OpenGitHub()
     {

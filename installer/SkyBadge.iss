@@ -25,10 +25,14 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 
 [Languages]
-Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[CustomMessages]
+en.LaunchApp=Launch {#AppName}
+en.CreateDesktopIcon=Create a desktop shortcut
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加图标:"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "Additional icons:"; Flags: unchecked
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -38,4 +42,4 @@ Name: "{group}\{#AppName}"; Filename: "{app}\SkyBadge.exe"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\SkyBadge.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\SkyBadge.exe"; Description: "启动{#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\SkyBadge.exe"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
