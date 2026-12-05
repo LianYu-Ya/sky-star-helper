@@ -1,0 +1,10 @@
+bin/
+obj/
+*_wpftmp.csproj
+dist/
+_docx/
+.vs/
+*.user
+*.zip
+installer/stage/
+installer/output/

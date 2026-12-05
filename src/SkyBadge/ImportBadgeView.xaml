@@ -1,0 +1,17 @@
+<UserControl x:Class="SkyBadge.ImportBadgeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             FontFamily="Microsoft YaHei UI">
+    <StackPanel Width="400">
+        <TextBlock TextWrapping="Wrap" Style="{StaticResource CardCaption}" Margin="0,0,0,8"
+                   Text="每条写成名字一行、链接一行，或「名字 | 链接」。已经有的链接会跳过。" />
+        <ui:TextBox Width="400" Height="220"
+                    AcceptsReturn="True" TextWrapping="Wrap"
+                    VerticalContentAlignment="Top"
+                    VerticalScrollBarVisibility="Auto"
+                    ClearButtonEnabled="False"
+                    PlaceholderText="例如：TGC徽章"
+                    Text="{Binding ImportText, UpdateSourceTrigger=PropertyChanged}" />
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,228 @@
+<UserControl x:Class="SkyBadge.EditBadgeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:controls="clr-namespace:SkyBadge.Controls"
+             FontFamily="Microsoft YaHei UI">
+    <StackPanel>
+        <TextBlock Text="名称" Style="{StaticResource CardCaption}" Margin="0,0,0,4" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ui:Button Width="36" Height="36" Padding="4"
+                       Appearance="Secondary" FocusVisualStyle="{x:Null}"
+                       ToolTip="选择图标"
+                       Command="{Binding ToggleIconPickerCommand}">
+                <Grid>
+                    <ui:SymbolIcon Symbol="Star24" FontSize="16"
+                                   Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="{Binding ShowEditStar, Converter={StaticResource BoolToVisibility}}" />
+                    <Image Source="{Binding EditPreview}" Stretch="Uniform" />
+                </Grid>
+            </ui:Button>
+            <ui:TextBox Grid.Column="1" Height="36" Margin="8,0,0,0"
+                        PlaceholderText="例如：TGC徽章"
+                        ClearButtonEnabled="False"
+                        Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" />
+        </Grid>
+        <TextBlock Text="链接" Style="{StaticResource CardCaption}" Margin="0,10,0,4" />
+        <ui:TextBox MinHeight="72" MaxHeight="120" MaxWidth="360"
+                    HorizontalAlignment="Left"
+                    ClearButtonEnabled="False"
+                    TextWrapping="Wrap" AcceptsReturn="True"
+                    VerticalContentAlignment="Top"
+                    VerticalScrollBarVisibility="Auto"
+                    PlaceholderText="粘贴完整徽章链接"
+                    Text="{Binding EditUrl, UpdateSourceTrigger=PropertyChanged}" />
+        <Grid Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="持续时长" Style="{StaticResource CardCaption}" Margin="0,0,0,4" />
+                <StackPanel Orientation="Horizontal">
+                    <Grid Width="78" Height="32">
+                        <ui:TextBox Height="32" Padding="4,0,22,0"
+                                    VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                    ClearButtonEnabled="False"
+                                    VerticalScrollBarVisibility="Disabled"
+                                    HorizontalScrollBarVisibility="Disabled"
+                                    PreviewMouseWheel="IgnoreWheel"
+                                    Text="{Binding EditDurationMinutes, UpdateSourceTrigger=PropertyChanged}" />
+                        <StackPanel Width="18" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0">
+                            <ui:Button Height="14" Padding="0" Appearance="Transparent" FocusVisualStyle="{x:Null}"
+                                       Command="{Binding AdjustTimeCommand}" CommandParameter="dm+">
+                                <ui:SymbolIcon Symbol="ChevronUp24" FontSize="11" />
+                            </ui:Button>
+                            <ui:Button Height="14" Padding="0" Appearance="Transparent" FocusVisualStyle="{x:Null}"
+                                       Command="{Binding AdjustTimeCommand}" CommandParameter="dm-">
+                                <ui:SymbolIcon Symbol="ChevronDown24" FontSize="11" />
+                            </ui:Button>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="分" VerticalAlignment="Center" Margin="6,0,10,0" />
+                    <Grid Width="78" Height="32">
+                        <ui:TextBox Height="32" Padding="4,0,22,0"
+                                    VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                    ClearButtonEnabled="False"
+                                    VerticalScrollBarVisibility="Disabled"
+                                    HorizontalScrollBarVisibility="Disabled"
+                                    PreviewMouseWheel="IgnoreWheel"
+                                    Text="{Binding EditDurationSeconds, UpdateSourceTrigger=PropertyChanged}" />
+                        <StackPanel Width="18" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0">
+                            <ui:Button Height="14" Padding="0" Appearance="Transparent" FocusVisualStyle="{x:Null}"
+                                       Command="{Binding AdjustTimeCommand}" CommandParameter="ds+">
+                                <ui:SymbolIcon Symbol="ChevronUp24" FontSize="11" />
+                            </ui:Button>
+                            <ui:Button Height="14" Padding="0" Appearance="Transparent" FocusVisualStyle="{x:Null}"
+                                       Command="{Binding AdjustTimeCommand}" CommandParameter="ds-">
+                                <ui:SymbolIcon Symbol="ChevronDown24" FontSize="11" />
+                            </ui:Button>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="秒" VerticalAlignment="Center" Margin="6,0,0,0" />
+                </StackPanel>
+                <TextBlock Text="冷却时间" Style="{StaticResource CardCaption}" Margin="0,8,0,4" />
+                <StackPanel Orientation="Horizontal">
+                    <Grid Width="78" Height="32">
+                        <ui:TextBox Height="32" Padding="4,0,22,0"
+                                    VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                    ClearButtonEnabled="False"
+                                    VerticalScrollBarVisibility="Disabled"
+                                    HorizontalScrollBarVisibility="Disabled"
+                                    PreviewMouseWheel="IgnoreWheel"
+                                    Text="{Binding EditCooldownMinutes, UpdateSourceTrigger=PropertyChanged}" />
+                        <StackPanel Width="18" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0">
+                            <ui:Button Height="14" Padding="0" Appearance="Transparent" FocusVisualStyle="{x:Null}"
+                                       Command="{Binding AdjustTimeCommand}" CommandParameter="cm+">
+                                <ui:SymbolIcon Symbol="ChevronUp24" FontSize="11" />
+                            </ui:Button>
+                            <ui:Button Height="14" Padding="0" Appearance="Transparent" FocusVisualStyle="{x:Null}"
+                                       Command="{Binding AdjustTimeCommand}" CommandParameter="cm-">
+                                <ui:SymbolIcon Symbol="ChevronDown24" FontSize="11" />
+                            </ui:Button>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="分" VerticalAlignment="Center" Margin="6,0,10,0" />
+                    <Grid Width="78" Height="32">
+                        <ui:TextBox Height="32" Padding="4,0,22,0"
+                                    VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                    ClearButtonEnabled="False"
+                                    VerticalScrollBarVisibility="Disabled"
+                                    HorizontalScrollBarVisibility="Disabled"
+                                    PreviewMouseWheel="IgnoreWheel"
+                                    Text="{Binding EditCooldownSeconds, UpdateSourceTrigger=PropertyChanged}" />
+                        <StackPanel Width="18" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0">
+                            <ui:Button Height="14" Padding="0" Appearance="Transparent" FocusVisualStyle="{x:Null}"
+                                       Command="{Binding AdjustTimeCommand}" CommandParameter="cs+">
+                                <ui:SymbolIcon Symbol="ChevronUp24" FontSize="11" />
+                            </ui:Button>
+                            <ui:Button Height="14" Padding="0" Appearance="Transparent" FocusVisualStyle="{x:Null}"
+                                       Command="{Binding AdjustTimeCommand}" CommandParameter="cs-">
+                                <ui:SymbolIcon Symbol="ChevronDown24" FontSize="11" />
+                            </ui:Button>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="秒" VerticalAlignment="Center" Margin="6,0,0,0" />
+                </StackPanel>
+            </StackPanel>
+            <ui:Button Grid.Column="1" Content="恢复默认" Appearance="Secondary"
+                       Height="32" Padding="12,0" Margin="12,18,0,0"
+                       VerticalAlignment="Top" FocusVisualStyle="{x:Null}"
+                       Command="{Binding RestoreTimingCommand}" />
+        </Grid>
+        <TextBlock Text="快捷键" Style="{StaticResource CardCaption}" Margin="0,12,0,4" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ui:TextBox Height="36" IsReadOnly="True" ClearButtonEnabled="False"
+                        VerticalScrollBarVisibility="Disabled"
+                        HorizontalScrollBarVisibility="Disabled"
+                        PreviewKeyDown="CaptureHotkey"
+                        PreviewMouseWheel="IgnoreWheel"
+                        ToolTip="按下以 Ctrl、Alt 或 Win 开头的组合键"
+                        Text="{Binding EditHotkey, UpdateSourceTrigger=PropertyChanged}" />
+            <ui:Button Grid.Column="1" Content="清除" Appearance="Secondary"
+                       Height="36" Padding="12,0" Margin="8,0,0,0"
+                       FocusVisualStyle="{x:Null}"
+                       Command="{Binding ClearHotkeyCommand}" />
+        </Grid>
+        <TextBlock Text="{Binding EditId, Mode=OneWay}"
+                   FontSize="11"
+                   HorizontalAlignment="Right"
+                   Margin="0,10,0,0"
+                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+
+        <Border Margin="0,14,0,0" Padding="12" CornerRadius="8"
+                Background="{DynamicResource ControlFillColorDefaultBrush}"
+                Visibility="{Binding IconPickerOpen, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="图标库" Style="{StaticResource CardTitle}" />
+                <ui:TextBox DockPanel.Dock="Top" Height="34" Margin="0,10,0,10"
+                            PlaceholderText="搜索名称或 SKU"
+                            Icon="{ui:SymbolIcon Search24}"
+                            IconPlacement="Left"
+                            ClearButtonEnabled="False"
+                            Text="{Binding IconSearch, UpdateSourceTrigger=PropertyChanged}" />
+                <controls:SmoothScrollViewer Height="240"
+                                             VerticalScrollBarVisibility="Auto"
+                                             HorizontalScrollBarVisibility="Disabled"
+                                             CanContentScroll="False">
+                    <WrapPanel Width="400">
+                        <ui:Button Width="84" Height="96" Margin="4" Padding="6"
+                                   Appearance="Secondary" FocusVisualStyle="{x:Null}"
+                                   Command="{Binding UploadIconCommand}">
+                            <StackPanel>
+                                <ui:SymbolIcon Symbol="ArrowUpload24" FontSize="20"
+                                               HorizontalAlignment="Center"
+                                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock Text="导入" FontSize="11" Margin="0,6,0,0"
+                                           HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </ui:Button>
+                        <ui:Button Width="84" Height="96" Margin="4" Padding="6"
+                                   Appearance="Secondary" FocusVisualStyle="{x:Null}"
+                                   Command="{Binding ChooseStarCommand}">
+                            <StackPanel>
+                                <ui:SymbolIcon Symbol="Star24" FontSize="20"
+                                               HorizontalAlignment="Center"
+                                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock Text="默认" FontSize="11" Margin="0,6,0,0"
+                                           HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </ui:Button>
+                        <ItemsControl Width="400" ItemsSource="{Binding IconLibrary}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <ui:Button Width="84" Height="96" Margin="4" Padding="6"
+                                               Appearance="Secondary" FocusVisualStyle="{x:Null}"
+                                               ToolTip="{Binding Name}"
+                                               Command="{Binding DataContext.ChooseLibraryIconCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               CommandParameter="{Binding}">
+                                        <StackPanel>
+                                            <Image Source="{Binding Image}" Width="44" Height="44" Stretch="Uniform" />
+                                            <TextBlock Text="{Binding Name}" FontSize="11" Margin="0,6,0,0"
+                                                       TextAlignment="Center" TextWrapping="Wrap"
+                                                       MaxHeight="32" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </ui:Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </WrapPanel>
+                </controls:SmoothScrollViewer>
+            </DockPanel>
+        </Border>
+    </StackPanel>
+</UserControl>
