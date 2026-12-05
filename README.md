@@ -1,6 +1,6 @@
 # 光遇徽章助手（Sky STAR Helper）
 
-《光·遇》STAR 徽章的 Windows 本地管理工具。C# / .NET 10 / WPF 重写版。
+《光·遇》STAR 徽章的 Windows 本地管理工具。C# / .NET 10 / WPF 。
 
 - 本地徽章列表：添加、编辑、删除、批量导入、最近删除恢复
 - 从徽章链接自动识别 SKU，填中文名并匹配图标
@@ -43,9 +43,6 @@ ISCC.exe installer\SkyBadge.iss
 
 产物在 `installer\output\SkyBadge-Setup-*.exe`。
 
-## 数据位置
-
-默认数据目录是程序目录，也可以在设置里更改。徽章名单、使用次数、图标选择都保存在本地，不联网。
 
 ## 免责声明
 
