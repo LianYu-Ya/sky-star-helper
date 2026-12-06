@@ -89,7 +89,7 @@ public partial class MainWindow
     private void OnWheelHotkey(string id)
     {
         if (id != WheelStore.HotkeyId) return;
-        Dispatcher.BeginInvoke(() =>
+        Dispatcher.BeginInvoke(async () =>
         {
             var open = Application.Current.Windows.OfType<WheelOverlayWindow>().FirstOrDefault();
             if (open is not null)
@@ -98,6 +98,8 @@ public partial class MainWindow
                 return;
             }
 
+            await AppServices.Status.RefreshAsync(true);
+            if (Application.Current.Windows.OfType<WheelOverlayWindow>().Any()) return;
             new WheelOverlayWindow().Show();
         });
     }

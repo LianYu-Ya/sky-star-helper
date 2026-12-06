@@ -124,7 +124,7 @@ public sealed class BadgePageViewModel : ObservableObject
         _coordinator.BusyChanged += OnBusyChanged;
         _status.Changed += OnStatusChanged;
         AppServices.Debug.Changed += (_, _) =>
-            Application.Current?.Dispatcher.BeginInvoke(() => UpdateStatus(_status.Current));
+            Application.Current?.Dispatcher.BeginInvoke(() => UpdateStatus(_status.Current, ready: true));
         AppServices.Hotkeys.Pressed += OnHotkeyPressed;
         AppServices.Hotkeys.Attached += BindAllHotkeys;
         AppPaths.DataDirectoryChanged += OnDataDirectoryChanged;
@@ -275,7 +275,11 @@ public sealed class BadgePageViewModel : ObservableObject
         private set => SetProperty(ref _statusDetail, value);
     }
 
-    public bool CanUseBadges => !IsBusy && (_moduleLoaded || AppServices.Debug.Enabled);
+    public bool ModuleReady => _moduleLoaded || AppServices.Debug.Enabled;
+
+    public bool CanUseBadges => !IsBusy && ModuleReady;
+
+    public bool StatusReady { get; private set; }
 
     public string InjectPromptMessage { get; private set; } = string.Empty;
 
@@ -291,6 +295,7 @@ public sealed class BadgePageViewModel : ObservableObject
         private set
         {
             if (!SetProperty(ref _isBusy, value)) return;
+            OnPropertyChanged(nameof(ModuleReady));
             OnPropertyChanged(nameof(CanUseBadges));
             RaiseCommands();
         }
@@ -605,7 +610,7 @@ public sealed class BadgePageViewModel : ObservableObject
 
     private void OnStatusChanged(object? sender, BadgeStatus status)
     {
-        Application.Current?.Dispatcher.BeginInvoke(() => UpdateStatus(status));
+        Application.Current?.Dispatcher.BeginInvoke(() => UpdateStatus(status, ready: true));
     }
 
     private void OnDataDirectoryChanged(object? sender, EventArgs e)
@@ -617,19 +622,27 @@ public sealed class BadgePageViewModel : ObservableObject
         });
     }
 
-    private void UpdateStatus(BadgeStatus status)
+    private void UpdateStatus(BadgeStatus status, bool ready = false)
     {
+        if (ready && !StatusReady)
+        {
+            StatusReady = true;
+            OnPropertyChanged(nameof(StatusReady));
+        }
+
         var detected = status.Pid > 0;
         var loaded = status.ModuleLoaded || status.Connected;
         if (_gameDetected != detected || _moduleLoaded != loaded)
         {
             _gameDetected = detected;
             _moduleLoaded = loaded;
+            OnPropertyChanged(nameof(ModuleReady));
             OnPropertyChanged(nameof(CanUseBadges));
             (InjectModuleCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
             (InjectCommand as AsyncRelayCommand<BadgeEntry>)?.RaiseCanExecuteChanged();
         }
 
+        OnPropertyChanged(nameof(ModuleReady));
         OnPropertyChanged(nameof(CanUseBadges));
         if (AppServices.Debug.Enabled)
         {
@@ -734,7 +747,7 @@ public sealed class BadgePageViewModel : ObservableObject
 
     private async Task RunAutoAsync(BadgeEntry entry)
     {
-        if (!CanUseBadges)
+        if (!ModuleReady)
         {
             entry.StopAuto();
             return;
@@ -1624,7 +1637,7 @@ public sealed class BadgePageViewModel : ObservableObject
             if (entry.Tick()) alive = true;
             if (entry.AutoRunning)
             {
-                if (!CanUseBadges)
+                if (!ModuleReady)
                 {
                     entry.StopAuto();
                     continue;

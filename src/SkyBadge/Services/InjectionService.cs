@@ -29,7 +29,7 @@ public sealed class InjectionService
 
     public async Task<BadgeStatus> GetStatusAsync()
     {
-        var pid = _injector.SkyPid();
+        var pid = _injector.SkyPid(force: true);
         var module = false;
         string? ping = null;
         var connected = false;

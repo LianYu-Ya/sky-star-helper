@@ -149,7 +149,7 @@ public class BadgeWheel : Canvas
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(BadgePageViewModel.CanUseBadges) or "")
+        if (e.PropertyName is nameof(BadgePageViewModel.CanUseBadges) or nameof(BadgePageViewModel.StatusReady) or "")
             Dispatcher.Invoke(RefreshCenter);
     }
 
@@ -243,7 +243,8 @@ public class BadgeWheel : Canvas
 
     private void RefreshCenter()
     {
-        var blocked = Live && !BadgePageViewModel.Shared.CanUseBadges;
+        var shared = BadgePageViewModel.Shared;
+        var blocked = Live && shared.StatusReady && !shared.CanUseBadges;
         _center.Text = blocked ? "未注入\n暂不可用" : Live ? "取消" : "轮盘";
         InvalidateArrange();
     }
@@ -319,7 +320,8 @@ public class BadgeWheel : Canvas
             return;
         }
 
-        if (!Live || !BadgePageViewModel.Shared.CanUseBadges) return;
+        var shared = BadgePageViewModel.Shared;
+        if (!Live || !shared.StatusReady || !shared.CanUseBadges) return;
         var id = WheelStore.SlotIds[hit.Value];
         if (!string.IsNullOrEmpty(id))
             SlotUsed?.Invoke(this, id);

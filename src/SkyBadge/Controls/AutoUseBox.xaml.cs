@@ -50,7 +50,7 @@ public partial class AutoUseBox : UserControl
 
     private void OnShared(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(BadgePageViewModel.CanUseBadges) or "")
+        if (e.PropertyName is nameof(BadgePageViewModel.CanUseBadges) or nameof(BadgePageViewModel.ModuleReady) or "")
             Pull();
     }
 
@@ -83,7 +83,7 @@ public partial class AutoUseBox : UserControl
         SyncPaint();
         Icon.Symbol = _entry.AutoRunning ? SymbolRegular.Pause24 : SymbolRegular.Play24;
         Icon.Foreground = new SolidColorBrush(Color.FromRgb(0x1B, 0x1B, 0x1B));
-        var canUse = BadgePageViewModel.Shared.CanUseBadges;
+        var canUse = BadgePageViewModel.Shared.ModuleReady;
         Toggle.IsEnabled = canUse;
         RunHost.Opacity = canUse ? 1 : 0.45;
         Toggle.ToolTip = !canUse
@@ -102,7 +102,7 @@ public partial class AutoUseBox : UserControl
     private void OnToggle(object sender, RoutedEventArgs e)
     {
         if (_entry is null) return;
-        if (!BadgePageViewModel.Shared.CanUseBadges)
+        if (!BadgePageViewModel.Shared.ModuleReady)
         {
             Pull();
             return;
