@@ -3,11 +3,21 @@
 《光·遇》STAR 徽章的 Windows 本地管理工具。C# / .NET 10 / WPF 。
 
 - 本地徽章列表：添加、编辑、删除、批量导入、最近删除恢复
+<img width="1120" height="820" alt="image" src="https://github.com/user-attachments/assets/4514d67a-7789-45f1-8bd3-69031c4ea028" />
+
 - 从徽章链接自动识别 SKU，填中文名并匹配图标
+<img width="440" height="318" alt="image" src="https://github.com/user-attachments/assets/af348e05-f8b4-4dd6-896b-82523e4e1a9b" />
+
 - 徽章冷却 / 持续时长按文档预填，可自定义；带倒计时与进度显示
 - 每个徽章可设全局快捷键（Ctrl / Alt / Win 开头）
-- 一键使用：注入模块后由游戏执行对应徽章
-- 常驻托盘，可设置关闭窗口时退出或缩到托盘
+<img width="417" height="628" alt="image" src="https://github.com/user-attachments/assets/b04937b0-dced-4288-8396-29e8af0bca17" />
+<img width="800" height="57" alt="image" src="https://github.com/user-attachments/assets/0ebb4dea-45a7-4b66-91e4-16e562f10c3d" />
+
+- 快捷轮盘：游戏中快速使用徽章，且附带冷却指示
+<img width="1120" height="820" alt="image" src="https://github.com/user-attachments/assets/6ad3c230-d7af-46e4-85e8-f84c47017404" />
+
+- 自动使用：告别手动反复使用，到达定时自动使用
+<img width="186" height="122" alt="image" src="https://github.com/user-attachments/assets/0a521146-aa78-4cc4-9c4c-eeab85deae96" />
 
 ## 使用
 
