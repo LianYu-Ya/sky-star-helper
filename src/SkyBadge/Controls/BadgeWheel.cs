@@ -155,7 +155,7 @@ public class BadgeWheel : Canvas
 
     private void OnFrame(object? sender, EventArgs e)
     {
-        if (!IsVisible || !Live) return;
+        if (!IsVisible) return;
         for (var i = 0; i < WheelStore.SlotCount; i++)
         {
             if (Find(WheelStore.SlotIds[i])?.IsCooling == true)
@@ -348,9 +348,14 @@ public class BadgeWheel : Canvas
             var entry = Find(WheelStore.SlotIds[i]);
             if (entry?.IsCooling == true)
             {
-                var fill = new SolidColorBrush(Color.FromArgb(0x66, 0x3B, 0x82, 0xF6));
-                fill.Freeze();
-                drawingContext.DrawGeometry(fill, null, Sector(center, inner, outer, a0, a0 + slice * entry.CooldownRatio));
+                var remain = 1 - entry.CooldownRatio;
+                if (remain > 0.004)
+                {
+                    var edge = inner + (outer - inner) * remain;
+                    var fill = new SolidColorBrush(Color.FromArgb(0x66, 0x3B, 0x82, 0xF6));
+                    fill.Freeze();
+                    drawingContext.DrawGeometry(fill, null, Sector(center, inner, edge, a0, a1));
+                }
             }
         }
 
