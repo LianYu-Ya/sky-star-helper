@@ -17,7 +17,7 @@ New-Item -ItemType Directory -Path $stage | Out-Null
     -o $stage
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-foreach ($name in @("sky_hook.dll", "config.json", "badges.txt", "使用说明.txt")) {
+foreach ($name in @("sky_hook.dll", "使用说明.txt", "config.json", "badges.txt")) {
     $source = Join-Path $root $name
     if (Test-Path $source) { Copy-Item $source (Join-Path $stage $name) -Force }
 }

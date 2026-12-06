@@ -41,7 +41,9 @@ english.AdditionalIcons=Additional icons:
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Stage}\*"; DestDir: "{app}"; Excludes: "badges.txt,config.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Stage}\badges.txt"; DestDir: "{app}"; Flags: onlyifdoesntexist
+Source: "{#Stage}\config.json"; DestDir: "{app}"; Flags: onlyifdoesntexist
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\SkyBadge.exe"

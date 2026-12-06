@@ -9,7 +9,19 @@ public sealed record AppSettings(string? DataDir);
 public static class AppPaths
 {
     private static readonly object SettingsLock = new();
+    private static readonly string[] UserDataFiles =
+    [
+        "badges.txt",
+        "config.json",
+        "groups.json",
+        "usage.json",
+        "recent-deleted.json",
+        "badge-history.json",
+        "icon-choices.json",
+    ];
+
     private static bool _settingsLoaded;
+    private static bool _legacyMigrated;
     private static string? _customDataDir;
 
     public static string AppDir { get; } =
@@ -33,13 +45,31 @@ public static class AppPaths
         }
     }
 
+    /// <summary>默认数据目录，放在用户目录里，重装程序不会清掉。</summary>
+    public static string DefaultUserDataDir
+    {
+        get
+        {
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "SkySaki", "SkyBadge");
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+    }
+
     /// <summary>可更改的数据目录：badges.txt 与 config.json 存放位置。</summary>
     public static string UserDataDir
     {
         get
         {
             EnsureSettings();
-            if (string.IsNullOrWhiteSpace(_customDataDir)) return AppDir;
+            if (string.IsNullOrWhiteSpace(_customDataDir))
+            {
+                var dir = DefaultUserDataDir;
+                MigrateLegacyData(dir);
+                return dir;
+            }
             try
             {
                 Directory.CreateDirectory(_customDataDir);
@@ -109,8 +139,8 @@ public static class AppPaths
     public static event EventHandler? DataDirectoryChanged;
 
     /// <summary>
-    /// 切换徽章/配置的数据目录。null 表示恢复默认（程序目录）。
-    /// 旧文件会复制到新目录；新目录已有同名文件时保留目标文件。
+    /// 切换徽章/配置的数据目录。null 表示恢复默认（用户目录）。
+    /// 旧文件会复制到新目录；切到新目录时不覆盖目标已有文件。
     /// </summary>
     public static void SetUserDataDir(string? directory)
     {
@@ -121,7 +151,7 @@ public static class AppPaths
         if (target is not null) Directory.CreateDirectory(target);
 
         var oldDir = UserDataDir;
-        var newDir = target ?? AppDir;
+        var newDir = target ?? DefaultUserDataDir;
         if (string.Equals(oldDir, newDir, StringComparison.OrdinalIgnoreCase))
         {
             if (!string.Equals(_customDataDir, target, StringComparison.OrdinalIgnoreCase))
@@ -133,13 +163,12 @@ public static class AppPaths
             return;
         }
 
-        // 切回默认目录时用当前自定义目录的数据覆盖旧副本；
+        // 切回默认目录时带走当前正在用的数据；
         // 切到新目录时不覆盖目标已有文件，避免误删用户数据。
         var overwrite = target is null;
-        CopyIfPresent(Path.Combine(oldDir, "badges.txt"),
-            Path.Combine(newDir, "badges.txt"), overwrite);
-        CopyIfPresent(Path.Combine(oldDir, "config.json"),
-            Path.Combine(newDir, "config.json"), overwrite);
+        foreach (var name in UserDataFiles)
+            CopyIfPresent(Path.Combine(oldDir, name), Path.Combine(newDir, name), overwrite);
+        CopyIconFolder(Path.Combine(oldDir, "badge-icons"), Path.Combine(newDir, "badge-icons"), overwrite);
 
         var previous = _customDataDir;
         _customDataDir = target;
@@ -223,6 +252,24 @@ public static class AppPaths
         File.WriteAllText(SettingsPath,
             JsonSerializer.Serialize(new AppSettings(_customDataDir),
                 new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private static void MigrateLegacyData(string destDir)
+    {
+        if (_legacyMigrated) return;
+        _legacyMigrated = true;
+        if (string.Equals(AppDir, destDir, StringComparison.OrdinalIgnoreCase)) return;
+        foreach (var name in UserDataFiles)
+            CopyIfPresent(Path.Combine(AppDir, name), Path.Combine(destDir, name), false);
+        CopyIconFolder(Path.Combine(AppDir, "badge-icons"), Path.Combine(destDir, "badge-icons"), false);
+    }
+
+    private static void CopyIconFolder(string sourceDir, string destDir, bool overwrite)
+    {
+        if (!Directory.Exists(sourceDir)) return;
+        Directory.CreateDirectory(destDir);
+        foreach (var file in Directory.EnumerateFiles(sourceDir))
+            CopyIfPresent(file, Path.Combine(destDir, Path.GetFileName(file)), overwrite);
     }
 
     private static void CopyIfPresent(string source, string destination, bool overwrite)

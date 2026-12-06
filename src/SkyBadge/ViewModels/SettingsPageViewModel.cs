@@ -56,7 +56,7 @@ public sealed class SettingsPageViewModel : ObservableObject
     public string ConfigPath => AppPaths.ConfigPath;
     public string AppearancePath => AppPaths.AppearancePath;
     public bool HasCustomDataDir => AppPaths.HasCustomDataDir;
-    public string DataDirStatus => HasCustomDataDir ? "自定义数据目录" : "默认目录（程序目录）";
+    public string DataDirStatus => HasCustomDataDir ? "自定义数据目录" : "默认目录";
 
     public string ThemeChoice
     {
@@ -295,7 +295,7 @@ public sealed class SettingsPageViewModel : ObservableObject
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (MessageBox.Show("将数据目录恢复为程序目录？\n当前数据会复制回程序目录。",
+        if (MessageBox.Show("将数据目录恢复为默认位置？\n当前数据会复制回默认目录，重装程序也不会清掉。",
                 "恢复默认数据目录", MessageBoxButton.YesNo,
                 MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
@@ -303,7 +303,7 @@ public sealed class SettingsPageViewModel : ObservableObject
         try
         {
             AppPaths.SetUserDataDir(null);
-            _logger.Log("数据目录已恢复为程序目录", LogKind.Dim);
+            _logger.Log("数据目录已恢复为默认目录", LogKind.Dim);
         }
         catch (Exception ex)
         {
