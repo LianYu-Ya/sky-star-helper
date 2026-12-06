@@ -440,7 +440,12 @@ public sealed class BadgeEntry : ObservableObject
         }
         else
         {
-            BeginAutoWait(DateTime.Now);
+            _autoRetreat = false;
+            _autoGap = false;
+            _autoArmed = false;
+            _autoWaitStart = DateTime.Now;
+            _autoDue = DateTime.Now;
+            SetAutoRatio(0);
         }
         _autoPausedRemain = null;
     }

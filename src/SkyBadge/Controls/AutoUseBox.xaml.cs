@@ -20,9 +20,10 @@ public partial class AutoUseBox : UserControl
     {
         InitializeComponent();
         DataContextChanged += (_, _) => Hook();
-        BadgePageViewModel.Shared.PropertyChanged += OnShared;
         Loaded += (_, _) =>
         {
+            BadgePageViewModel.Shared.PropertyChanged -= OnShared;
+            BadgePageViewModel.Shared.PropertyChanged += OnShared;
             Hook();
             LightClip.Clip = _inkClip;
         };

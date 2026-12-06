@@ -1,7 +1,7 @@
 ; 光遇徽章助手安装脚本。先运行 installer\build.ps1 生成 stage，再编译本脚本。
 
 #define AppName "光遇徽章助手"
-#define AppVersion "1.1.0"
+#define AppVersion "1.1.1"
 #define AppPublisher "光遇徽章助手"
 #define Stage "..\installer\stage"
 
@@ -14,7 +14,7 @@ DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 OutputDir=..\installer\output
-OutputBaseFilename=sky-star-helper-Setup-1.1.0
+OutputBaseFilename=sky-star-helper-Setup-1.1.1
 SetupIconFile=..\src\SkyBadge\Assets\app.ico
 UninstallDisplayIcon={app}\SkyBadge.exe
 Compression=lzma2

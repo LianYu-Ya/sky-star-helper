@@ -58,6 +58,7 @@
                 HorizontalAlignment="Right" VerticalAlignment="Center">
             <Grid x:Name="RunHost">
                 <ui:Button x:Name="Toggle" Padding="0" Appearance="Transparent"
+                           Background="Transparent"
                            FocusVisualStyle="{x:Null}" Click="OnToggle"
                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
                 <ui:SymbolIcon x:Name="Icon" Symbol="Play24" FontSize="14"
