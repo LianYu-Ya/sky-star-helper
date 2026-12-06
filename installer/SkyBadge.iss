@@ -1,7 +1,7 @@
 ; 光遇徽章助手安装脚本。先运行 installer\build.ps1 生成 stage，再编译本脚本。
 
 #define AppName "光遇徽章助手"
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 #define AppPublisher "光遇徽章助手"
 #define Stage "..\installer\stage"
 
@@ -14,7 +14,7 @@ DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 OutputDir=..\installer\output
-OutputBaseFilename=SkyBadge-Setup-1.0.0
+OutputBaseFilename=sky-star-helper-Setup-1.1.0
 SetupIconFile=..\src\SkyBadge\Assets\app.ico
 UninstallDisplayIcon={app}\SkyBadge.exe
 Compression=lzma2
@@ -23,16 +23,22 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
+ShowLanguageDialog=auto
 
 [Languages]
-Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-en.LaunchApp=Launch {#AppName}
-en.CreateDesktopIcon=Create a desktop shortcut
+chinesesimp.LaunchApp=启动 {#AppName}
+chinesesimp.CreateDesktopIcon=创建桌面快捷方式
+chinesesimp.AdditionalIcons=附加图标：
+english.LaunchApp=Launch {#AppName}
+english.CreateDesktopIcon=Create a desktop shortcut
+english.AdditionalIcons=Additional icons:
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "Additional icons:"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

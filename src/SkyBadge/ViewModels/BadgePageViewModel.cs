@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -13,6 +14,14 @@ using SkyBadge.Services;
 
 namespace SkyBadge.ViewModels;
 
+public enum BadgeSortMode
+{
+    Custom,
+    Name,
+    Added,
+    Uses,
+}
+
 public sealed class BadgePageViewModel : ObservableObject
 {
     private readonly LinksService _links;
@@ -22,6 +31,18 @@ public sealed class BadgePageViewModel : ObservableObject
     private readonly DispatcherTimer _watcher;
     private readonly DispatcherTimer _clock;
     private bool _timingFilled;
+    private bool _addedFilled;
+    private BadgeSortMode _sortMode;
+    private bool _sortDescending;
+    private BadgeSortMode _listSortMode;
+    private bool _listSortDescending;
+    private bool _loadingBadges;
+    private bool _isGridView;
+    private bool _isMultiSelect;
+    private int _selectedCount;
+    private bool _batchUsing;
+    private List<BadgeGroup> _groups = [];
+    private GroupChoice? _selectedGroup;
 
     private string _searchText = string.Empty;
     private string _addName = string.Empty;
@@ -37,6 +58,7 @@ public sealed class BadgePageViewModel : ObservableObject
     private string _editCooldownMinutes = string.Empty;
     private string _editCooldownSeconds = string.Empty;
     private string _editHotkey = string.Empty;
+    private string _hotkeyWarning = string.Empty;
     private string _iconSearch = string.Empty;
     private string? _editIconKey;
     private bool _editIconTouched;
@@ -60,13 +82,17 @@ public sealed class BadgePageViewModel : ObservableObject
 
         ItemsView = CollectionViewSource.GetDefaultView(Items);
         ItemsView.Filter = FilterItem;
+        ListPageView = new ListCollectionView(ListItems) { Filter = FilterListPage };
+        Items.CollectionChanged += OnBadgeItemsChanged;
         IconLibrary = CollectionViewSource.GetDefaultView(BadgeIconLibrary.Catalog.ToList());
         IconLibrary.Filter = FilterLibrary;
 
-        InjectCommand = new AsyncRelayCommand<BadgeEntry>(InjectAsync, _ => !IsBusy && (_moduleLoaded || AppServices.Debug.Enabled));
+        InjectCommand = new AsyncRelayCommand<BadgeEntry>(async entry => { await InjectAsync(entry); }, _ => !IsBusy);
         DeleteCommand = new RelayCommand<BadgeEntry>(Delete, _ => !IsBusy);
         EditCommand = new RelayCommand<BadgeEntry>(Edit, _ => !IsBusy);
         SaveEditCommand = new RelayCommand(() => SaveEdit(), () => IsEditing);
+        ShowHistoryCommand = new RelayCommand(ShowHistory, () => IsEditing);
+        RestoreHistoryCommand = new RelayCommand<BadgeRevisionRow>(RestoreHistory);
         CancelEditCommand = new RelayCommand(CancelEdit, () => IsEditing);
         DeleteEditCommand = new RelayCommand(() => DeleteEdit(), () => IsEditing);
         ToggleIconPickerCommand = new RelayCommand(() => IconPickerOpen = !IconPickerOpen, () => IsEditing);
@@ -76,10 +102,19 @@ public sealed class BadgePageViewModel : ObservableObject
         RestoreTimingCommand = new RelayCommand(RestoreTiming, () => IsEditing);
         ClearHotkeyCommand = new RelayCommand(() => EditHotkey = string.Empty, () => IsEditing);
         AdjustTimeCommand = new RelayCommand<string>(AdjustTime, _ => IsEditing);
-        AddCommand = new RelayCommand(Add, () => !IsBusy);
+        AddCommand = new RelayCommand(OpenAdd, () => !IsBusy);
         PasteCommand = new RelayCommand(Paste, () => !IsBusy);
         ShowTrashCommand = new RelayCommand(() => TrashRequested?.Invoke(this, EventArgs.Empty));
+        ManageGroupsCommand = new RelayCommand(() => ManageGroupsRequested?.Invoke(this, EventArgs.Empty));
+        ToggleSortDirectionCommand = new RelayCommand(ToggleSortDirection, () => !IsCustomSort);
         ImportOpenCommand = new RelayCommand(() => ImportRequested?.Invoke(this, EventArgs.Empty), () => !IsBusy);
+        SetGridViewCommand = new RelayCommand<string>(mode => SetGridView(mode == "grid"));
+        ToggleMultiSelectCommand = new RelayCommand(ToggleMultiSelect);
+        CreateGroupCommand = new RelayCommand(() => CreateGroupRequested?.Invoke(this, EventArgs.Empty));
+        AddSelectionToGroupCommand = new RelayCommand(() => AssignGroupsRequested?.Invoke(this, EventArgs.Empty), () => SelectedCount > 0 && _groups.Count > 0 && !IsBatchUsing);
+        RemoveSelectionFromGroupCommand = new RelayCommand(RemoveSelectionFromGroup, () => SelectedCount > 0 && HasActiveGroup && !IsBatchUsing);
+        UseSelectedCommand = new AsyncRelayCommand(UseSelectedAsync, () => SelectedCount > 0 && !IsBatchUsing);
+        UseGroupCommand = new AsyncRelayCommand(UseGroupAsync, () => HasActiveGroup && !IsBatchUsing);
         RestoreTrashCommand = new RelayCommand<DeletedBadge>(RestoreTrash);
         PurgeTrashCommand = new RelayCommand<DeletedBadge>(RequestPurge);
         RefreshCommand = new AsyncRelayCommand(() => _status.RefreshAsync(), () => !IsBusy);
@@ -91,21 +126,37 @@ public sealed class BadgePageViewModel : ObservableObject
         AppServices.Debug.Changed += (_, _) =>
             Application.Current?.Dispatcher.BeginInvoke(() => UpdateStatus(_status.Current));
         AppServices.Hotkeys.Pressed += OnHotkeyPressed;
+        AppServices.Hotkeys.Attached += BindAllHotkeys;
         AppPaths.DataDirectoryChanged += OnDataDirectoryChanged;
+        (_sortMode, _sortDescending) = ReadSortMode(AppPaths.BadgeSortPath);
+        if (File.Exists(AppPaths.BadgeListSortPath))
+            (_listSortMode, _listSortDescending) = ReadSortMode(AppPaths.BadgeListSortPath);
+        else
+        {
+            (_listSortMode, _listSortDescending) = (_sortMode, _sortDescending);
+            WriteSortMode(AppPaths.BadgeListSortPath, _listSortMode, _listSortDescending);
+        }
+        _isGridView = ReadGridView();
+        _groups = new BadgeGroupStore().Load();
+        ReloadGroupChoices();
         LoadBadges();
         UpdateStatus(_status.Current);
 
         _watcher = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _watcher.Tick += (_, _) => CheckExternalChange();
         _watcher.Start();
-        _clock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(32) };
+        _clock = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
         _clock.Tick += (_, _) => TickCycles();
     }
 
     public ObservableCollection<BadgeEntry> Items { get; } = new();
+    public ObservableCollection<BadgeEntry> ListItems { get; } = new();
     public ObservableCollection<DeletedBadge> Trash { get; } = new();
     public bool TrashEmpty => Trash.Count == 0;
     public ICollectionView ItemsView { get; }
+    public ListCollectionView ListPageView { get; }
+
+    public static BadgePageViewModel Shared { get; } = new();
 
     public string SearchText
     {
@@ -114,6 +165,7 @@ public sealed class BadgePageViewModel : ObservableObject
         {
             if (!SetProperty(ref _searchText, value)) return;
             ItemsView.Refresh();
+            ListPageView.Refresh();
         }
     }
 
@@ -124,6 +176,12 @@ public sealed class BadgePageViewModel : ObservableObject
         {
             if (!SetProperty(ref _addName, value)) return;
             if (!_fillingName) _nameIsAuto = false;
+            if (_addNameMissing && _addName.Trim().Length > 0)
+            {
+                _addNameMissing = false;
+                OnPropertyChanged(nameof(ShowNameError));
+                OnPropertyChanged(nameof(NamePlaceholder));
+            }
         }
     }
 
@@ -133,9 +191,74 @@ public sealed class BadgePageViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref _addUrl, value)) return;
+            if (_addUrlMissing && _addUrl.Trim().Length > 0)
+            {
+                _addUrlMissing = false;
+                OnPropertyChanged(nameof(ShowUrlError));
+                OnPropertyChanged(nameof(UrlPlaceholder));
+            }
+            if (_fillingUrl) return;
             ApplyRecognizedName();
+            ReviewAddUrl();
         }
     }
+
+    public int SortIndex
+    {
+        get => (int)_sortMode;
+        set
+        {
+            if (value < 0) return;
+            var mode = (BadgeSortMode)Math.Clamp(value, 0, 3);
+            if (_sortMode == mode) return;
+            _sortMode = mode;
+            _sortDescending = false;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsCustomSort));
+            OnPropertyChanged(nameof(ShowSortDirection));
+            OnPropertyChanged(nameof(SortDescending));
+            OnPropertyChanged(nameof(SortDirectionTip));
+            (ToggleSortDirectionCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            ApplyManageSort();
+            WriteSortMode(AppPaths.BadgeSortPath, _sortMode, _sortDescending);
+        }
+    }
+
+    public bool SortDescending => _sortDescending;
+
+    public bool ShowSortDirection => _sortMode != BadgeSortMode.Custom;
+
+    public string SortDirectionTip => _sortDescending ? "倒序" : "正序";
+
+    public bool IsCustomSort => _sortMode == BadgeSortMode.Custom;
+
+    public int ListSortIndex
+    {
+        get => (int)_listSortMode;
+        set
+        {
+            if (value < 0) return;
+            var mode = (BadgeSortMode)Math.Clamp(value, 0, 3);
+            if (_listSortMode == mode) return;
+            _listSortMode = mode;
+            _listSortDescending = false;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ListShowSortDirection));
+            OnPropertyChanged(nameof(ListSortDescending));
+            OnPropertyChanged(nameof(ListSortDirectionTip));
+            OnPropertyChanged(nameof(IsListCustomSort));
+            ApplyListSort();
+            WriteSortMode(AppPaths.BadgeListSortPath, _listSortMode, _listSortDescending);
+        }
+    }
+
+    public bool ListSortDescending => _listSortDescending;
+
+    public bool ListShowSortDirection => _listSortMode != BadgeSortMode.Custom;
+
+    public string ListSortDirectionTip => _listSortDescending ? "倒序" : "正序";
+
+    public bool IsListCustomSort => _listSortMode == BadgeSortMode.Custom;
 
     public string CountText => Items.Count.ToString();
     public bool IsEmpty => Items.Count == 0;
@@ -152,12 +275,23 @@ public sealed class BadgePageViewModel : ObservableObject
         private set => SetProperty(ref _statusDetail, value);
     }
 
+    public bool CanUseBadges => !IsBusy && (_moduleLoaded || AppServices.Debug.Enabled);
+
+    public string InjectPromptMessage { get; private set; } = string.Empty;
+
+    public bool InjectPromptCanInject { get; private set; }
+
+    public event EventHandler? InjectPromptRequested;
+
+    public Task PromptInjectModuleAsync() => _coordinator.InjectModuleAsync();
+
     public bool IsBusy
     {
         get => _isBusy;
         private set
         {
             if (!SetProperty(ref _isBusy, value)) return;
+            OnPropertyChanged(nameof(CanUseBadges));
             RaiseCommands();
         }
     }
@@ -166,6 +300,8 @@ public sealed class BadgePageViewModel : ObservableObject
     public ICommand DeleteCommand { get; }
     public ICommand EditCommand { get; }
     public ICommand SaveEditCommand { get; }
+    public ICommand ShowHistoryCommand { get; }
+    public ICommand RestoreHistoryCommand { get; }
     public ICommand CancelEditCommand { get; }
     public ICommand DeleteEditCommand { get; }
     public ICommand ToggleIconPickerCommand { get; }
@@ -179,13 +315,26 @@ public sealed class BadgePageViewModel : ObservableObject
     public ICommand AddCommand { get; }
     public ICommand PasteCommand { get; }
     public ICommand ShowTrashCommand { get; }
+    public ICommand ManageGroupsCommand { get; }
+    public event EventHandler? ManageGroupsRequested;
+    public ICommand ToggleSortDirectionCommand { get; }
     public ICommand RestoreTrashCommand { get; }
     public ICommand PurgeTrashCommand { get; }
     public event EventHandler? TrashRequested;
     public event EventHandler? ImportRequested;
+    public event EventHandler? AddRequested;
     public event EventHandler? PurgeRequested;
     public DeletedBadge? PendingPurge { get; private set; }
     public ICommand ImportOpenCommand { get; }
+    public ICommand SetGridViewCommand { get; }
+    public ICommand ToggleMultiSelectCommand { get; }
+    public ICommand CreateGroupCommand { get; }
+    public ICommand AddSelectionToGroupCommand { get; }
+    public ICommand RemoveSelectionFromGroupCommand { get; }
+    public ICommand UseSelectedCommand { get; }
+    public ICommand UseGroupCommand { get; }
+    public event EventHandler? CreateGroupRequested;
+    public event EventHandler? AssignGroupsRequested;
     public ICommand RefreshCommand { get; }
     public ICommand InjectModuleCommand { get; }
 
@@ -215,6 +364,14 @@ public sealed class BadgePageViewModel : ObservableObject
 
     public string EditId => _editing?.Id ?? string.Empty;
 
+    public string EditAddedText => _editing?.AddedText ?? string.Empty;
+
+    public string EditModifiedText => _editing?.ModifiedText ?? string.Empty;
+
+    public ObservableCollection<BadgeRevisionRow> EditHistory { get; } = new();
+
+    public bool EditHistoryEmpty => EditHistory.Count == 0;
+
     public string EditDurationMinutes
     {
         get => _editDurationMinutes;
@@ -242,8 +399,24 @@ public sealed class BadgePageViewModel : ObservableObject
     public string EditHotkey
     {
         get => _editHotkey;
-        set => SetProperty(ref _editHotkey, value);
+        set
+        {
+            SetProperty(ref _editHotkey, value);
+            RefreshHotkeyWarning();
+        }
     }
+
+    public string HotkeyWarning
+    {
+        get => _hotkeyWarning;
+        private set
+        {
+            if (!SetProperty(ref _hotkeyWarning, value)) return;
+            OnPropertyChanged(nameof(HasHotkeyWarning));
+        }
+    }
+
+    public bool HasHotkeyWarning => _hotkeyWarning.Length > 0;
 
     public string ImportText
     {
@@ -269,9 +442,79 @@ public sealed class BadgePageViewModel : ObservableObject
 
     public bool ShowEditStar => EditPreview is null;
 
+    public bool IsGridView => _isGridView;
+
+    public bool ShowList => !_isGridView;
+
+    public bool IsMultiSelect
+    {
+        get => _isMultiSelect;
+        private set
+        {
+            if (!SetProperty(ref _isMultiSelect, value)) return;
+            OnPropertyChanged(nameof(MultiSelectAppearance));
+        }
+    }
+
+    public Wpf.Ui.Controls.ControlAppearance MultiSelectAppearance =>
+        _isMultiSelect ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary;
+
+    public int SelectedCount
+    {
+        get => _selectedCount;
+        private set => SetProperty(ref _selectedCount, value);
+    }
+
+    public bool IsBatchUsing
+    {
+        get => _batchUsing;
+        private set
+        {
+            if (!SetProperty(ref _batchUsing, value)) return;
+            RaiseBatchCommands();
+        }
+    }
+
+    public bool HasActiveGroup => !string.IsNullOrEmpty(SelectedGroup?.Id);
+
+    public Wpf.Ui.Controls.ControlAppearance ListAppearance => _isGridView ? Wpf.Ui.Controls.ControlAppearance.Secondary : Wpf.Ui.Controls.ControlAppearance.Primary;
+
+    public Wpf.Ui.Controls.ControlAppearance GridAppearance => _isGridView ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary;
+
+    public ObservableCollection<GroupChoice> GroupChoices { get; } = new();
+
+    public GroupChoice? SelectedGroup
+    {
+        get => _selectedGroup;
+        set
+        {
+            if (!SetProperty(ref _selectedGroup, value)) return;
+            OnPropertyChanged(nameof(HasActiveGroup));
+            ListPageView?.Refresh();
+            RaiseBatchCommands();
+        }
+    }
+
     private bool FilterItem(object item)
     {
         if (item is not BadgeEntry entry) return false;
+        return MatchesSearch(entry);
+    }
+
+    private bool FilterListPage(object item)
+    {
+        if (item is not BadgeEntry entry) return false;
+        var groupId = SelectedGroup?.Id;
+        if (!string.IsNullOrEmpty(groupId))
+        {
+            var group = _groups.FirstOrDefault(itemGroup => itemGroup.Id == groupId);
+            if (group is null || !group.BadgeIds.Contains(entry.Id)) return false;
+        }
+        return MatchesSearch(entry);
+    }
+
+    private bool MatchesSearch(BadgeEntry entry)
+    {
         var query = SearchText.Trim();
         if (query.Length == 0) return true;
         return entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
@@ -283,10 +526,22 @@ public sealed class BadgePageViewModel : ObservableObject
         var (book, path) = _links.Load();
         _badgesPath = path;
         _timingFilled = false;
+        _addedFilled = false;
+        _loadingBadges = true;
+        try
+        {
         Items.Clear();
+        var order = 0;
         foreach (var entry in book.Entries)
         {
             entry.UseCount = UsageFor(entry);
+            if (!entry.AddedKnown)
+            {
+                entry.AddedAt = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMinutes(order);
+                entry.AddedKnown = true;
+                _addedFilled = true;
+            }
+            order++;
             if (!entry.TimingKnown)
             {
                 ApplyCatalogTiming(entry);
@@ -294,13 +549,22 @@ public sealed class BadgePageViewModel : ObservableObject
                 _timingFilled = true;
             }
             ApplyIcon(entry);
+            Watch(entry);
             Items.Add(entry);
         }
         _signature = AppPaths.Signature(path);
+        }
+        finally
+        {
+            _loadingBadges = false;
+        }
         OnPropertyChanged(nameof(CountText));
         OnPropertyChanged(nameof(IsEmpty));
-        ItemsView.Refresh();
-        if (_timingFilled || Items.Any(entry => entry.IdGenerated))
+        RebuildListItems();
+        RefreshGroupLabels();
+        ApplyManageSort();
+        ApplyListSort();
+        if (_timingFilled || _addedFilled || Items.Any(entry => entry.IdGenerated))
         {
             try
             {
@@ -361,10 +625,12 @@ public sealed class BadgePageViewModel : ObservableObject
         {
             _gameDetected = detected;
             _moduleLoaded = loaded;
+            OnPropertyChanged(nameof(CanUseBadges));
             (InjectModuleCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
             (InjectCommand as AsyncRelayCommand<BadgeEntry>)?.RaiseCanExecuteChanged();
         }
 
+        OnPropertyChanged(nameof(CanUseBadges));
         if (AppServices.Debug.Enabled)
         {
             (InjectModuleCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
@@ -399,24 +665,58 @@ public sealed class BadgePageViewModel : ObservableObject
         }
     }
 
-    private async Task InjectAsync(BadgeEntry? entry)
+    public void WakeClock() => _clock.Start();
+
+    public async Task RefreshInjectPromptAsync()
     {
-        if (entry is null) return;
+        await _status.RefreshAsync();
+        FillInjectPrompt();
+    }
+
+    private void AskInjectPrompt()
+    {
+        FillInjectPrompt();
+        InjectPromptRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void FillInjectPrompt()
+    {
+        if (AppServices.Injector.SkyPid(force: true) == 0)
+        {
+            InjectPromptMessage = "没检测到 Sky.exe。请先启动光遇并登录，然后点刷新，再注入。";
+            InjectPromptCanInject = false;
+        }
+        else if (!File.Exists(AppPaths.DllPath))
+        {
+            InjectPromptMessage = "sky_hook.dll 不在程序同目录。请把它和本程序放在一起。";
+            InjectPromptCanInject = false;
+        }
+        else if (CanUseBadges)
+        {
+            InjectPromptMessage = "已经注入，可以关闭这个窗口去使用徽章。";
+            InjectPromptCanInject = false;
+        }
+        else
+        {
+            InjectPromptMessage = "还没有注入。注入之后才能使用徽章。";
+            InjectPromptCanInject = true;
+        }
+
+        OnPropertyChanged(nameof(InjectPromptMessage));
+        OnPropertyChanged(nameof(InjectPromptCanInject));
+    }
+
+    private async Task<bool> InjectAsync(BadgeEntry? entry, bool silent = false)
+    {
+        if (entry is null || entry.Celebrating) return false;
         if (!AppServices.Debug.Enabled)
         {
-            if (AppServices.Injector.SkyPid(force: true) == 0)
+            if (!CanUseBadges)
             {
-                MessageBox.Show("没检测到 Sky.exe。\n请先启动光遇并登录，然后再点徽章。",
-                    "游戏没开", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                if (!silent) AskInjectPrompt();
+                return false;
             }
-            if (!File.Exists(AppPaths.DllPath))
-            {
-                MessageBox.Show("sky_hook.dll 不在程序同目录。\n请把它和本程序放在一起。",
-                    "缺少注入模块", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
-            }
-            if (!await _coordinator.InjectEntryAsync(entry)) return;
+            if (!await _coordinator.InjectEntryAsync(entry)) return false;
         }
         else if (AppServices.Injector.SkyPid(force: true) > 0 && File.Exists(AppPaths.DllPath))
         {
@@ -429,54 +729,105 @@ public sealed class BadgePageViewModel : ObservableObject
             entry.UseCount = AppServices.Usage.Increment(entry.Id);
         entry.StartCycle();
         _clock.Start();
+        return true;
     }
 
-    private void Add()
+    private async Task RunAutoAsync(BadgeEntry entry)
+    {
+        if (!CanUseBadges)
+        {
+            entry.StopAuto();
+            return;
+        }
+        var ok = await InjectAsync(entry, silent: true);
+        if (!entry.AutoRunning) return;
+        if (ok) entry.BeginAutoRetreat();
+        else entry.DelayAuto(TimeSpan.FromSeconds(2));
+    }
+
+    private bool _addNameMissing;
+    private bool _addUrlMissing;
+    private bool _fillingUrl;
+    private string _urlHint = string.Empty;
+    private bool _urlHintIsError;
+    private bool _urlHintIsWarn;
+    private bool _urlAlreadyAdded;
+
+    public bool ShowNameError => _addNameMissing && string.IsNullOrWhiteSpace(AddName);
+
+    public bool ShowUrlError => _addUrlMissing && string.IsNullOrWhiteSpace(AddUrl);
+
+    public string NamePlaceholder => _addNameMissing ? string.Empty : "请输入徽章名";
+
+    public string UrlPlaceholder => _addUrlMissing ? string.Empty : "请输入徽章链接";
+
+    public string UrlHint => _urlHint;
+
+    public bool HasUrlHint => _urlHint.Length > 0;
+
+    public bool UrlHintIsError => _urlHintIsError;
+
+    public bool UrlHintIsWarn => _urlHintIsWarn;
+
+    public bool UrlAlreadyAdded => _urlAlreadyAdded;
+
+    private void OpenAdd()
+    {
+        _fillingName = true;
+        AddName = string.Empty;
+        AddUrl = string.Empty;
+        _fillingName = false;
+        _nameIsAuto = false;
+        ClearAddFieldErrors();
+        AddRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    public bool Add()
     {
         var name = AddName.Trim().Replace("\r", " ").Replace("\n", " ").Trim();
         var url = AddUrl.Trim();
-        if (name.Length == 0)
+        var nameMissing = name.Length == 0;
+        var urlMissing = url.Length == 0;
+        if (nameMissing || urlMissing)
         {
-            MessageBox.Show("给这个徽章起个名字吧。", "缺少名字",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
+            if (nameMissing) AddName = string.Empty;
+            if (urlMissing) AddUrl = string.Empty;
+            _addNameMissing = nameMissing;
+            _addUrlMissing = urlMissing;
+            OnPropertyChanged(nameof(ShowNameError));
+            OnPropertyChanged(nameof(ShowUrlError));
+            OnPropertyChanged(nameof(NamePlaceholder));
+            OnPropertyChanged(nameof(UrlPlaceholder));
+            return false;
         }
+        ClearAddFieldErrors();
+        if (_urlHintIsError) return false;
         if (LinksService.ParseText(name).Count > 0 || name.StartsWith('#')
             || name.StartsWith("//", StringComparison.Ordinal))
         {
             MessageBox.Show("名字不能是链接，也不能以 # 或 // 开头。", "名字不可用",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
+            return false;
         }
 
-        var (ok, note) = LinksService.CheckUrl(url);
-        if (!ok)
-        {
-            MessageBox.Show(note, "链接无效", MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
-        }
-        if (!string.IsNullOrEmpty(note)
-            && MessageBox.Show(note + "\n\n仍然添加？", "确认",
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-            return;
         if (Items.Any(e => e.Name == name))
         {
             MessageBox.Show("已经有同名徽章了，换个名字。", "重名",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
+            return false;
         }
-        if (Items.Any(e => e.Url == url))
-        {
-            MessageBox.Show("这个链接已经添加过了。", "重复链接",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
+        if (_urlAlreadyAdded) return false;
 
-        var entry = new BadgeEntry(name, url);
+        var entry = new BadgeEntry(name, url)
+        {
+            AddedAt = DateTime.UtcNow,
+            AddedKnown = true,
+        };
         entry.UseCount = AppServices.Usage.Get(entry.Id);
         ApplyCatalogTiming(entry);
         entry.TimingKnown = true;
         ApplyIcon(entry);
+        Watch(entry);
         Items.Add(entry);
         try
         {
@@ -487,7 +838,7 @@ public sealed class BadgePageViewModel : ObservableObject
             Items.Remove(entry);
             MessageBox.Show(ex.ToString(), "保存失败",
                 MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
+            return false;
         }
 
         _signature = AppPaths.Signature(_badgesPath);
@@ -500,6 +851,96 @@ public sealed class BadgePageViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEmpty));
         ItemsView.Refresh();
         _logger.Log($"✓ 已添加：{name}", LogKind.Success);
+        return true;
+    }
+
+    private void ReviewAddUrl()
+    {
+        var text = _addUrl.Trim();
+        if (text.Length == 0)
+        {
+            SetUrlHint(string.Empty, error: false, warn: false);
+            SetUrlAlreadyAdded(false);
+            return;
+        }
+
+        if (LinksService.TryAddScheme(text, out var withScheme))
+        {
+            _fillingUrl = true;
+            AddUrl = withScheme;
+            _fillingUrl = false;
+            ApplyRecognizedName();
+            ReviewAddUrl();
+            if (!_urlHintIsError && !_urlHintIsWarn)
+                SetUrlHint("已自动补上 https://", error: false, warn: false);
+            return;
+        }
+
+        if (text.Any(char.IsWhiteSpace))
+        {
+            SetUrlHint("链接中包含空格或换行", error: true, warn: false);
+            SetUrlAlreadyAdded(false);
+            return;
+        }
+
+        if (!text.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            SetUrlHint("不是 http/https 链接", error: true, warn: false);
+            SetUrlAlreadyAdded(false);
+            return;
+        }
+
+        SetUrlAlreadyAdded(Items.Any(entry => string.Equals(entry.Url, text, StringComparison.OrdinalIgnoreCase)));
+        if (_urlAlreadyAdded)
+        {
+            SetUrlHint("此链接已添加", error: true, warn: false);
+            return;
+        }
+
+        if (!text.Contains(LinksService.SkyHost, StringComparison.OrdinalIgnoreCase))
+        {
+            SetUrlHint($"主机不是 {LinksService.SkyHost}，确认这是光遇徽章链接", error: false, warn: true);
+            return;
+        }
+
+        if (!text.Contains("?s=", StringComparison.OrdinalIgnoreCase))
+        {
+            SetUrlHint("缺少 s= 参数，可能不是完整的徽章链接", error: false, warn: true);
+            return;
+        }
+
+        SetUrlHint(string.Empty, error: false, warn: false);
+    }
+
+    private void SetUrlAlreadyAdded(bool added)
+    {
+        if (_urlAlreadyAdded == added) return;
+        _urlAlreadyAdded = added;
+        OnPropertyChanged(nameof(UrlAlreadyAdded));
+    }
+
+    private void SetUrlHint(string hint, bool error, bool warn)
+    {
+        if (_urlHint == hint && _urlHintIsError == error && _urlHintIsWarn == warn) return;
+        _urlHint = hint;
+        _urlHintIsError = error;
+        _urlHintIsWarn = warn;
+        OnPropertyChanged(nameof(UrlHint));
+        OnPropertyChanged(nameof(HasUrlHint));
+        OnPropertyChanged(nameof(UrlHintIsError));
+        OnPropertyChanged(nameof(UrlHintIsWarn));
+    }
+
+    private void ClearAddFieldErrors()
+    {
+        if (!_addNameMissing && !_addUrlMissing) return;
+        _addNameMissing = false;
+        _addUrlMissing = false;
+        OnPropertyChanged(nameof(ShowNameError));
+        OnPropertyChanged(nameof(ShowUrlError));
+        OnPropertyChanged(nameof(NamePlaceholder));
+        OnPropertyChanged(nameof(UrlPlaceholder));
     }
 
     private void Delete(BadgeEntry? entry)
@@ -526,6 +967,8 @@ public sealed class BadgePageViewModel : ObservableObject
         EditCooldownSeconds = cooldownSeconds;
         EditHotkey = entry.Hotkey ?? string.Empty;
         OnPropertyChanged(nameof(EditId));
+        OnPropertyChanged(nameof(EditAddedText));
+        OnPropertyChanged(nameof(EditModifiedText));
         _editIconKey = AppServices.IconChoices.Get(entry.Url);
         _editIconTouched = false;
         RefreshEditPreview();
@@ -536,6 +979,7 @@ public sealed class BadgePageViewModel : ObservableObject
     }
 
     public event EventHandler? EditRequested;
+    public event EventHandler? HistoryRequested;
 
     public bool SaveEdit()
     {
@@ -573,12 +1017,26 @@ public sealed class BadgePageViewModel : ObservableObject
         var oldDuration = entry.DurationSeconds;
         var oldCooldown = entry.CooldownSeconds;
         var oldHotkey = entry.Hotkey;
-        entry.Name = EditName.Trim();
-        entry.Url = EditUrl.Trim();
+        var oldIcon = AppServices.IconChoices.Get(entry.Url);
+        var oldModified = entry.ModifiedAt;
+        var newName = EditName.Trim();
+        var newUrl = EditUrl.Trim();
+        var newHotkey = string.IsNullOrEmpty(hotkey) ? null : hotkey;
+        var contentChanged = oldName != newName
+            || !string.Equals(oldUrl, newUrl, StringComparison.Ordinal)
+            || oldDuration != duration
+            || oldCooldown != cooldown;
+        var iconChanged = _editIconTouched && !string.Equals(oldIcon, _editIconKey, StringComparison.Ordinal);
+        var hotkeyChanged = !string.Equals(oldHotkey ?? string.Empty, newHotkey ?? string.Empty, StringComparison.Ordinal);
+        var changed = contentChanged || iconChanged || hotkeyChanged;
+        entry.Name = newName;
+        entry.Url = newUrl;
         entry.DurationSeconds = duration;
         entry.CooldownSeconds = cooldown;
-        entry.Hotkey = string.IsNullOrEmpty(hotkey) ? null : hotkey;
+        entry.Hotkey = newHotkey;
         entry.TimingKnown = true;
+        if (changed)
+            entry.ModifiedAt = DateTime.UtcNow;
         try
         {
             _badgesPath = _links.Save(Items, _badgesPath);
@@ -590,6 +1048,7 @@ public sealed class BadgePageViewModel : ObservableObject
             entry.DurationSeconds = oldDuration;
             entry.CooldownSeconds = oldCooldown;
             entry.Hotkey = oldHotkey;
+            entry.ModifiedAt = oldModified;
             MessageBox.Show(ex.ToString(), "保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
@@ -599,13 +1058,24 @@ public sealed class BadgePageViewModel : ObservableObject
         if (!AppServices.Hotkeys.TryBind(entry.Id, entry.Hotkey, out var hotkeyError))
         {
             entry.Hotkey = oldHotkey;
+            if (!contentChanged)
+                entry.ModifiedAt = oldModified;
             try { _badgesPath = _links.Save(Items, _badgesPath); } catch { }
+            entry.HotkeyWarning = AppServices.Hotkeys.TryBind(entry.Id, entry.Hotkey, out var restoreError)
+                ? null
+                : restoreError;
+            if (contentChanged)
+                PushPrevious(entry, oldModified, oldName, oldUrl, oldIcon, oldCooldown, oldDuration, oldHotkey);
             MessageBox.Show(hotkeyError ?? "快捷键已被其他程序占用。", "快捷键冲突",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
+
+        entry.HotkeyWarning = null;
         if (_editIconTouched)
             AppServices.IconChoices.Set(entry.Url, _editIconKey);
+        if (changed)
+            PushPrevious(entry, oldModified, oldName, oldUrl, oldIcon, oldCooldown, oldDuration, oldHotkey);
         ApplyIcon(entry);
         _signature = AppPaths.Signature(_badgesPath);
         ItemsView.Refresh();
@@ -633,7 +1103,209 @@ public sealed class BadgePageViewModel : ObservableObject
         IconPickerOpen = false;
         IsEditing = false;
         OnPropertyChanged(nameof(EditId));
+        OnPropertyChanged(nameof(EditAddedText));
+        OnPropertyChanged(nameof(EditModifiedText));
         RaiseEditCommands();
+    }
+
+    private void ShowHistory()
+    {
+        if (_editing is null) return;
+        ReloadEditHistory();
+        HistoryRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ReloadEditHistory()
+    {
+        EditHistory.Clear();
+        if (_editing is null)
+        {
+            OnPropertyChanged(nameof(EditHistoryEmpty));
+            return;
+        }
+
+        var currentIcon = AppServices.IconChoices.Get(_editing.Url);
+        foreach (var revision in AppServices.History.For(_editing.Id))
+        {
+            var same = RevisionMatches(_editing, currentIcon, revision);
+            EditHistory.Add(new BadgeRevisionRow
+            {
+                Revision = revision,
+                WhenText = FormatHistoryStamp(revision.SavedAt) + " 的内容",
+                Summary = same ? "与当前相同" : DescribeRevision(revision, _editing, currentIcon),
+                CanRestore = !same,
+            });
+        }
+        OnPropertyChanged(nameof(EditHistoryEmpty));
+    }
+
+    private void RestoreHistory(BadgeRevisionRow? row)
+    {
+        if (row is not { CanRestore: true } || _editing is null) return;
+        var entry = _editing;
+        var revision = row.Revision;
+        if (!string.Equals(revision.BadgeId, entry.Id, StringComparison.OrdinalIgnoreCase)) return;
+        var error = ValidateEdit(entry, revision.Name, revision.Url);
+        if (!string.IsNullOrEmpty(error))
+        {
+            if (error != "已取消保存。")
+                MessageBox.Show(error, "无法恢复", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var oldName = entry.Name;
+        var oldUrl = entry.Url;
+        var oldDuration = entry.DurationSeconds;
+        var oldCooldown = entry.CooldownSeconds;
+        var oldHotkey = entry.Hotkey;
+        var oldIcon = AppServices.IconChoices.Get(entry.Url);
+        var oldModified = entry.ModifiedAt;
+        var restoreHotkey = string.IsNullOrWhiteSpace(revision.Hotkey) ? null : revision.Hotkey.Trim();
+        string? hotkeyNote = null;
+        if (!string.IsNullOrEmpty(restoreHotkey))
+        {
+            hotkeyNote = HotkeyConflict(entry, restoreHotkey);
+            if (hotkeyNote is not null)
+                restoreHotkey = oldHotkey;
+        }
+        entry.Name = revision.Name;
+        entry.Url = revision.Url;
+        entry.DurationSeconds = revision.DurationSeconds;
+        entry.CooldownSeconds = revision.CooldownSeconds;
+        entry.Hotkey = restoreHotkey;
+        entry.TimingKnown = true;
+        entry.ModifiedAt = DateTime.UtcNow;
+        try
+        {
+            _badgesPath = _links.Save(Items, _badgesPath);
+        }
+        catch (Exception ex)
+        {
+            entry.Name = oldName;
+            entry.Url = oldUrl;
+            entry.DurationSeconds = oldDuration;
+            entry.CooldownSeconds = oldCooldown;
+            entry.Hotkey = oldHotkey;
+            entry.ModifiedAt = oldModified;
+            MessageBox.Show(ex.ToString(), "恢复失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        if (!string.Equals(oldUrl, entry.Url, StringComparison.Ordinal))
+            AppServices.IconChoices.Remove(oldUrl);
+        AppServices.IconChoices.Set(entry.Url, revision.IconKey);
+        if (hotkeyNote is not null)
+        {
+            entry.HotkeyWarning = AppServices.Hotkeys.TryBind(entry.Id, entry.Hotkey, out _)
+                ? null
+                : entry.HotkeyWarning;
+            MessageBox.Show(hotkeyNote + "\n其余内容已恢复，快捷键保持原样。",
+                "快捷键冲突", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        else if (!AppServices.Hotkeys.TryBind(entry.Id, entry.Hotkey, out var hotkeyError))
+        {
+            entry.Hotkey = oldHotkey;
+            entry.HotkeyWarning = AppServices.Hotkeys.TryBind(entry.Id, entry.Hotkey, out var restoreError)
+                ? null
+                : restoreError;
+            try { _badgesPath = _links.Save(Items, _badgesPath); } catch { }
+            MessageBox.Show((hotkeyError ?? "快捷键已被其他程序占用。") + "\n其余内容已恢复。",
+                "快捷键冲突", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        else
+        {
+            entry.HotkeyWarning = null;
+        }
+
+        PushPrevious(entry, oldModified, oldName, oldUrl, oldIcon, oldCooldown, oldDuration, oldHotkey);
+        ApplyIcon(entry);
+        EditName = entry.Name;
+        EditUrl = entry.Url;
+        WriteClock(entry.DurationSeconds, out var durationMinutes, out var durationSeconds);
+        WriteClock(entry.CooldownSeconds, out var cooldownMinutes, out var cooldownSeconds);
+        EditDurationMinutes = durationMinutes;
+        EditDurationSeconds = durationSeconds;
+        EditCooldownMinutes = cooldownMinutes;
+        EditCooldownSeconds = cooldownSeconds;
+        EditHotkey = entry.Hotkey ?? string.Empty;
+        _editIconKey = AppServices.IconChoices.Get(entry.Url);
+        _editIconTouched = false;
+        RefreshEditPreview();
+        OnPropertyChanged(nameof(EditModifiedText));
+        _signature = AppPaths.Signature(_badgesPath);
+        ItemsView.Refresh();
+        ListPageView.Refresh();
+        ReloadEditHistory();
+        _logger.Log($"已恢复：{entry.Name}", LogKind.Dim);
+    }
+
+    private static void PushPrevious(
+        BadgeEntry entry,
+        DateTime? savedAt,
+        string name,
+        string url,
+        string? iconKey,
+        int? cooldown,
+        int? duration,
+        string? hotkey)
+    {
+        AppServices.History.Push(new BadgeRevision
+        {
+            BadgeId = entry.Id,
+            SavedAt = savedAt ?? (entry.AddedKnown ? entry.AddedAt : DateTime.UtcNow),
+            Name = name,
+            Url = url,
+            IconKey = iconKey,
+            CooldownSeconds = cooldown,
+            DurationSeconds = duration,
+            Hotkey = hotkey,
+        });
+    }
+
+    private static bool RevisionMatches(BadgeEntry entry, string? iconKey, BadgeRevision revision)
+        => entry.Name == revision.Name
+           && string.Equals(entry.Url, revision.Url, StringComparison.Ordinal)
+           && entry.DurationSeconds == revision.DurationSeconds
+           && entry.CooldownSeconds == revision.CooldownSeconds
+           && string.Equals(entry.Hotkey ?? string.Empty, revision.Hotkey ?? string.Empty, StringComparison.Ordinal)
+           && string.Equals(iconKey ?? string.Empty, revision.IconKey ?? string.Empty, StringComparison.Ordinal);
+
+    private static string DescribeRevision(BadgeRevision revision, BadgeEntry current, string? currentIcon)
+    {
+        var lines = new List<string>();
+        if (revision.Name != current.Name)
+            lines.Add("名称 " + revision.Name);
+        if (!string.Equals(revision.Url, current.Url, StringComparison.Ordinal))
+            lines.Add("链接 " + Shorten(revision.Url));
+        if (revision.DurationSeconds != current.DurationSeconds)
+            lines.Add("持续 " + ClockText(revision.DurationSeconds));
+        if (revision.CooldownSeconds != current.CooldownSeconds)
+            lines.Add("冷却 " + ClockText(revision.CooldownSeconds));
+        if (!string.Equals(revision.Hotkey ?? string.Empty, current.Hotkey ?? string.Empty, StringComparison.Ordinal))
+            lines.Add(string.IsNullOrWhiteSpace(revision.Hotkey) ? "快捷键 无" : "快捷键 " + revision.Hotkey);
+        if (!string.Equals(revision.IconKey ?? string.Empty, currentIcon ?? string.Empty, StringComparison.Ordinal))
+            lines.Add("图标不同");
+        return lines.Count == 0 ? "与当前相同" : string.Join("\n", lines);
+    }
+
+    private static string ClockText(int? total)
+    {
+        if (total is null) return "未设置";
+        if (total == 0) return "无";
+        var minutes = total.Value / 60;
+        var seconds = total.Value % 60;
+        if (minutes == 0) return seconds + "秒";
+        if (seconds == 0) return minutes + "分";
+        return $"{minutes}分{seconds}秒";
+    }
+
+    private static string Shorten(string text)
+        => text.Length <= 42 ? text : text[..42] + "…";
+
+    private static string FormatHistoryStamp(DateTime at)
+    {
+        var local = at.Kind == DateTimeKind.Utc ? at.ToLocalTime() : at;
+        return local.ToString("yyyy/M/d HH:mm");
     }
 
     private string? ValidateEdit(BadgeEntry entry, string name, string url)
@@ -669,9 +1341,14 @@ public sealed class BadgePageViewModel : ObservableObject
             CooldownSeconds = entry.CooldownSeconds,
             DurationSeconds = entry.DurationSeconds,
             Hotkey = entry.Hotkey,
+            AddedAt = entry.AddedAt,
+            ModifiedAt = entry.ModifiedAt,
             DeletedAt = DateTime.Now,
         };
         AppServices.Hotkeys.Release(entry.Id);
+        foreach (var group in _groups)
+            group.BadgeIds.Remove(entry.Id);
+        SaveGroups();
         Items.Remove(entry);
         try
         {
@@ -719,6 +1396,9 @@ public sealed class BadgePageViewModel : ObservableObject
             CooldownSeconds = item.CooldownSeconds,
             DurationSeconds = item.DurationSeconds,
             Hotkey = item.Hotkey,
+            AddedAt = item.AddedAt == default ? DateTime.UtcNow : item.AddedAt,
+            AddedKnown = true,
+            ModifiedAt = item.ModifiedAt,
             TimingKnown = true,
         };
         if (!string.IsNullOrWhiteSpace(entry.Hotkey))
@@ -735,6 +1415,7 @@ public sealed class BadgePageViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(item.IconKey))
             AppServices.IconChoices.Set(item.Url, item.IconKey);
         ApplyIcon(entry);
+        Watch(entry);
         Items.Add(entry);
         try
         {
@@ -816,7 +1497,11 @@ public sealed class BadgePageViewModel : ObservableObject
 
             var name = entry.Name.Trim();
             if (name.Length == 0) name = $"徽章 {Items.Count + batch.Count + 1}";
-            var created = new BadgeEntry(UniqueName(name, batch), entry.Url);
+            var created = new BadgeEntry(UniqueName(name, batch), entry.Url)
+            {
+                AddedAt = entry.AddedKnown ? entry.AddedAt : DateTime.UtcNow.AddTicks(batch.Count),
+                AddedKnown = true,
+            };
             created.UseCount = AppServices.Usage.Get(created.Id);
             ApplyCatalogTiming(created);
             created.TimingKnown = true;
@@ -833,7 +1518,11 @@ public sealed class BadgePageViewModel : ObservableObject
             return false;
         }
 
-        foreach (var entry in batch) Items.Add(entry);
+        foreach (var entry in batch)
+        {
+            Watch(entry);
+            Items.Add(entry);
+        }
         try
         {
             _badgesPath = _links.Save(Items, _badgesPath);
@@ -869,6 +1558,7 @@ public sealed class BadgePageViewModel : ObservableObject
 
     private void OnHotkeyPressed(string badgeId)
     {
+        if (badgeId == WheelStore.HotkeyId) return;
         Application.Current?.Dispatcher.BeginInvoke(async () =>
         {
             var entry = Items.FirstOrDefault(item => item.Id == badgeId);
@@ -876,28 +1566,50 @@ public sealed class BadgePageViewModel : ObservableObject
         });
     }
 
+    public Task<bool> UseBadgeAsync(BadgeEntry entry) => InjectAsync(entry);
+
     private void BindAllHotkeys()
     {
-        AppServices.Hotkeys.Dispose();
-        var problems = new List<string>();
-        foreach (var entry in Items)
+        if (!AppServices.Hotkeys.IsAttached)
         {
-            if (string.IsNullOrWhiteSpace(entry.Hotkey)) continue;
-            if (!AppServices.Hotkeys.TryBind(entry.Id, entry.Hotkey, out var error) && error is not null)
-                problems.Add($"「{entry.Name}」{error}");
+            foreach (var entry in Items)
+                entry.HotkeyWarning = null;
+            return;
         }
 
-        if (problems.Count == 0) return;
-        MessageBox.Show(string.Join("\n", problems), "快捷键冲突",
-            MessageBoxButton.OK, MessageBoxImage.Warning);
+        WheelStore.EnsureLoaded();
+        AppServices.Hotkeys.Dispose();
+        foreach (var entry in Items)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Hotkey))
+            {
+                entry.HotkeyWarning = null;
+                continue;
+            }
+
+            var conflict = HotkeyConflict(entry, entry.Hotkey);
+            entry.HotkeyWarning = conflict
+                ?? (AppServices.Hotkeys.TryBind(entry.Id, entry.Hotkey, out var error) ? null : error ?? "快捷键无法注册。");
+        }
+
+        WheelStore.Rebind();
     }
 
     public string? DescribeHotkey(string gesture)
         => _editing is null ? null : HotkeyConflict(_editing, gesture);
 
+    private void RefreshHotkeyWarning()
+    {
+        var hotkey = _editHotkey.Trim();
+        HotkeyWarning = hotkey.Length == 0 || _editing is null
+            ? string.Empty
+            : HotkeyConflict(_editing, hotkey) ?? string.Empty;
+    }
+
     public string? HotkeyConflict(BadgeEntry entry, string gesture)
     {
         if (!HotkeyGesture.TryParse(gesture, out _, out var error)) return error;
+        if (HotkeyGesture.Same(WheelStore.Hotkey, gesture)) return "快捷键与快捷使用冲突。";
         var other = Items.FirstOrDefault(item => !ReferenceEquals(item, entry) && HotkeyGesture.Same(item.Hotkey, gesture));
         if (other is not null) return $"快捷键与「{other.Name}」冲突。";
         return AppServices.Hotkeys.OtherProgramConflict(entry.Id, gesture);
@@ -906,8 +1618,26 @@ public sealed class BadgePageViewModel : ObservableObject
     private void TickCycles()
     {
         var alive = false;
+        var now = DateTime.Now;
         foreach (var entry in Items)
+        {
             if (entry.Tick()) alive = true;
+            if (entry.AutoRunning)
+            {
+                if (!CanUseBadges)
+                {
+                    entry.StopAuto();
+                    continue;
+                }
+                alive = true;
+                entry.AdvanceAuto(now);
+                if (!entry.Celebrating && entry.TakeAutoFire(now))
+                    _ = RunAutoAsync(entry);
+            }
+            if (!entry.TakeCoolingEnded()) continue;
+            var finished = entry;
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Render, finished.RefreshCycle);
+        }
         if (!alive) _clock.Stop();
     }
 
@@ -1067,6 +1797,7 @@ public sealed class BadgePageViewModel : ObservableObject
     private void RaiseEditCommands()
     {
         (SaveEditCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        (ShowHistoryCommand as RelayCommand)?.RaiseCanExecuteChanged();
         (CancelEditCommand as RelayCommand)?.RaiseCanExecuteChanged();
         (DeleteEditCommand as RelayCommand)?.RaiseCanExecuteChanged();
         (ToggleIconPickerCommand as RelayCommand)?.RaiseCanExecuteChanged();
@@ -1125,6 +1856,467 @@ public sealed class BadgePageViewModel : ObservableObject
         _nameIsAuto = false;
     }
 
+    private void OnBadgeItemsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (_loadingBadges) return;
+        switch (e.Action)
+        {
+            case System.Collections.Specialized.NotifyCollectionChangedAction.Add:
+                if (e.NewItems is null) return;
+                foreach (BadgeEntry entry in e.NewItems)
+                {
+                    if (!ListItems.Contains(entry)) ListItems.Add(entry);
+                }
+                SaveListOrder();
+                break;
+            case System.Collections.Specialized.NotifyCollectionChangedAction.Remove:
+                if (e.OldItems is null) return;
+                foreach (BadgeEntry entry in e.OldItems)
+                    ListItems.Remove(entry);
+                SaveListOrder();
+                break;
+            case System.Collections.Specialized.NotifyCollectionChangedAction.Reset:
+                RebuildListItems();
+                break;
+        }
+    }
+
+    private void RebuildListItems()
+    {
+        var saved = ReadListOrder();
+        var pending = Items.ToList();
+        var ordered = new List<BadgeEntry>();
+        if (saved.Count > 0)
+        {
+            var map = pending.ToDictionary(entry => entry.Id);
+            foreach (var id in saved)
+            {
+                if (!map.Remove(id, out var entry)) continue;
+                ordered.Add(entry);
+            }
+            ordered.AddRange(map.Values);
+        }
+        else
+        {
+            ordered.AddRange(pending);
+        }
+
+        ListItems.Clear();
+        foreach (var entry in ordered)
+            ListItems.Add(entry);
+
+        var ids = ordered.Select(entry => entry.Id).ToArray();
+        if (!ids.SequenceEqual(saved))
+            SaveListOrder();
+    }
+
+    private static List<string> ReadListOrder()
+    {
+        try
+        {
+            return File.ReadAllLines(AppPaths.BadgeListOrderPath)
+                .Select(line => line.Trim())
+                .Where(line => line.Length > 0)
+                .ToList();
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
+    public void SaveListOrder()
+    {
+        try
+        {
+            var path = AppPaths.BadgeListOrderPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllLines(path, ListItems.Select(entry => entry.Id));
+        }
+        catch (Exception ex)
+        {
+            _logger.Log("保存列表顺序失败：" + ex.Message, LogKind.Warning);
+        }
+    }
+
+    public bool ShiftListBadge(BadgeEntry source, BadgeEntry target, bool placeAfter)
+    {
+        if (_listSortMode != BadgeSortMode.Custom || ReferenceEquals(source, target)) return false;
+        var from = ListItems.IndexOf(source);
+        var to = ListItems.IndexOf(target);
+        if (from < 0 || to < 0) return false;
+        if (placeAfter) to++;
+        if (from < to) to--;
+        if (from == to) return false;
+        ListItems.Move(from, to);
+        return true;
+    }
+
+    public void RestoreListOrder(IReadOnlyList<BadgeEntry> order)
+    {
+        for (var index = 0; index < order.Count; index++)
+        {
+            var current = ListItems.IndexOf(order[index]);
+            if (current >= 0 && current != index) ListItems.Move(current, index);
+        }
+    }
+
+    public bool ShiftBadge(BadgeEntry source, BadgeEntry target, bool placeAfter)
+    {
+        if (_sortMode != BadgeSortMode.Custom || ReferenceEquals(source, target)) return false;
+        var from = Items.IndexOf(source);
+        var to = Items.IndexOf(target);
+        if (from < 0 || to < 0) return false;
+        if (placeAfter) to++;
+        if (from < to) to--;
+        if (from == to) return false;
+        Items.Move(from, to);
+        return true;
+    }
+
+    public void ToggleSortDirection()
+    {
+        if (_sortMode == BadgeSortMode.Custom) return;
+        _sortDescending = !_sortDescending;
+        OnPropertyChanged(nameof(SortDescending));
+        OnPropertyChanged(nameof(SortDirectionTip));
+        ApplyManageSort();
+        WriteSortMode(AppPaths.BadgeSortPath, _sortMode, _sortDescending);
+    }
+
+    public void ToggleListSortDirection()
+    {
+        if (_listSortMode == BadgeSortMode.Custom) return;
+        _listSortDescending = !_listSortDescending;
+        OnPropertyChanged(nameof(ListSortDescending));
+        OnPropertyChanged(nameof(ListSortDirectionTip));
+        ApplyListSort();
+        WriteSortMode(AppPaths.BadgeListSortPath, _listSortMode, _listSortDescending);
+    }
+
+    public void RestoreBadgeOrder(IReadOnlyList<BadgeEntry> order)
+    {
+        for (var index = 0; index < order.Count; index++)
+        {
+            var current = Items.IndexOf(order[index]);
+            if (current >= 0 && current != index) Items.Move(current, index);
+        }
+    }
+
+    public void SaveBadgeOrder()
+    {
+        try
+        {
+            _badgesPath = _links.Save(Items, _badgesPath);
+            _signature = AppPaths.Signature(_badgesPath);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.ToString(), "保存顺序失败", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ApplyManageSort() => SortView(ItemsView, _sortMode, _sortDescending);
+
+    private void ApplyListSort() => SortView(ListPageView, _listSortMode, _listSortDescending);
+
+    private static void SortView(ICollectionView? view, BadgeSortMode mode, bool descending)
+    {
+        if (view is not ListCollectionView list) return;
+        using (list.DeferRefresh())
+        {
+            list.SortDescriptions.Clear();
+            list.IsLiveSorting = false;
+            list.LiveSortingProperties.Clear();
+            if (mode == BadgeSortMode.Uses)
+            {
+                list.CustomSort = null;
+                var direction = descending ? ListSortDirection.Descending : ListSortDirection.Ascending;
+                list.SortDescriptions.Add(new SortDescription(nameof(BadgeEntry.ShownUseCount), direction));
+                list.SortDescriptions.Add(new SortDescription(nameof(BadgeEntry.Name), ListSortDirection.Ascending));
+                list.LiveSortingProperties.Add(nameof(BadgeEntry.ShownUseCount));
+                list.IsLiveSorting = true;
+                return;
+            }
+
+            list.CustomSort = mode == BadgeSortMode.Custom
+                ? null
+                : new BadgeOrder(mode, descending);
+        }
+    }
+
+    private static (BadgeSortMode Mode, bool Descending) ReadSortMode(string path)
+    {
+        try
+        {
+            var text = File.ReadAllText(path).Trim();
+            var parts = text.Split(':');
+            var mode = parts[0] switch
+            {
+                "name" => BadgeSortMode.Name,
+                "added" => BadgeSortMode.Added,
+                "uses" => BadgeSortMode.Uses,
+                _ => BadgeSortMode.Custom,
+            };
+            var descending = mode != BadgeSortMode.Custom && (parts.Length > 1
+                ? parts[1] == "desc"
+                : mode is BadgeSortMode.Added or BadgeSortMode.Uses);
+            return (mode, descending);
+        }
+        catch (Exception)
+        {
+            return (BadgeSortMode.Custom, false);
+        }
+    }
+
+    private void WriteSortMode(string path, BadgeSortMode mode, bool descending)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var name = mode switch
+            {
+                BadgeSortMode.Name => "name",
+                BadgeSortMode.Added => "added",
+                BadgeSortMode.Uses => "uses",
+                _ => "custom",
+            };
+            var direction = mode == BadgeSortMode.Custom || !descending ? ":asc" : ":desc";
+            File.WriteAllText(path, name + direction);
+        }
+        catch (Exception ex)
+        {
+            _logger.Log("保存排序失败：" + ex.Message, LogKind.Warning);
+        }
+    }
+
+    private sealed class BadgeOrder(BadgeSortMode mode, bool descending) : IComparer
+    {
+        public int Compare(object? x, object? y)
+        {
+            if (x is not BadgeEntry left || y is not BadgeEntry right) return 0;
+            var compared = mode switch
+            {
+                BadgeSortMode.Name => string.Compare(left.Name, right.Name, StringComparison.CurrentCultureIgnoreCase),
+                BadgeSortMode.Added => left.AddedAt.CompareTo(right.AddedAt),
+                BadgeSortMode.Uses => left.ShownUseCount.CompareTo(right.ShownUseCount),
+                _ => 0,
+            };
+            if (descending) compared = -compared;
+            if (compared != 0) return compared;
+            compared = string.Compare(left.Name, right.Name, StringComparison.CurrentCultureIgnoreCase);
+            return compared != 0 ? compared : string.CompareOrdinal(left.Id, right.Id);
+        }
+    }
+
+    private void Watch(BadgeEntry entry) =>
+        entry.SelectionChanged += _ =>
+        {
+            SelectedCount = Items.Count(item => item.IsSelected);
+            RaiseBatchCommands();
+        };
+
+    private void SetGridView(bool grid)
+    {
+        if (_isGridView == grid) return;
+        _isGridView = grid;
+        OnPropertyChanged(nameof(IsGridView));
+        OnPropertyChanged(nameof(ShowList));
+        OnPropertyChanged(nameof(ListAppearance));
+        OnPropertyChanged(nameof(GridAppearance));
+        try
+        {
+            var path = AppPaths.BadgeViewPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, grid ? "grid" : "list");
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private static bool ReadGridView()
+    {
+        try
+        {
+            return File.ReadAllText(AppPaths.BadgeViewPath).Trim() == "grid";
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    public void SelectOnly(BadgeEntry entry)
+    {
+        var select = !entry.IsSelected;
+        foreach (var item in Items)
+            item.IsSelected = select && ReferenceEquals(item, entry);
+    }
+
+    private void ToggleMultiSelect()
+    {
+        IsMultiSelect = !IsMultiSelect;
+        if (IsMultiSelect) return;
+        foreach (var entry in Items)
+            entry.IsSelected = false;
+        SelectedCount = 0;
+        RaiseBatchCommands();
+    }
+
+    public bool CreateGroup(string name, bool includeSelection = true)
+    {
+        var trimmed = name.Trim();
+        if (trimmed.Length == 0) return false;
+        if (_groups.Any(group => string.Equals(group.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
+            return false;
+        var group = new BadgeGroup { Name = trimmed };
+        if (includeSelection)
+        {
+            foreach (var entry in Items.Where(item => item.IsSelected))
+                group.BadgeIds.Add(entry.Id);
+        }
+        _groups.Add(group);
+        SaveGroups();
+        RefreshGroupLabels();
+        ReloadGroupChoices(includeSelection ? group.Id : SelectedGroup?.Id);
+        return true;
+    }
+
+    public IReadOnlyList<(string Id, string Name, int Count)> ListGroups()
+        => _groups
+            .Select(group => (group.Id, group.Name, group.BadgeIds.Count(id => Items.Any(entry => entry.Id == id))))
+            .ToList();
+
+    public bool RenameGroup(string id, string name)
+    {
+        var group = _groups.FirstOrDefault(item => item.Id == id);
+        var trimmed = name.Trim();
+        if (group is null || trimmed.Length == 0) return false;
+        if (_groups.Any(item => item.Id != id && string.Equals(item.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
+            return false;
+        group.Name = trimmed;
+        SaveGroups();
+        RefreshGroupLabels();
+        ReloadGroupChoices(SelectedGroup?.Id);
+        return true;
+    }
+
+    public void DeleteGroup(string id)
+    {
+        _groups.RemoveAll(group => group.Id == id);
+        SaveGroups();
+        RefreshGroupLabels();
+        ReloadGroupChoices(SelectedGroup?.Id);
+    }
+
+    public IReadOnlyList<(string Id, string Name, bool Checked)> GroupMembershipOptions()
+    {
+        var selected = Items.Where(item => item.IsSelected).Select(item => item.Id).ToList();
+        return _groups
+            .Select(group => (group.Id, group.Name, selected.Count > 0 && selected.All(group.BadgeIds.Contains)))
+            .ToList();
+    }
+
+    public void SetSelectionGroups(IReadOnlyCollection<string> groupIds)
+    {
+        var selected = Items.Where(item => item.IsSelected).Select(item => item.Id).ToHashSet();
+        if (selected.Count == 0) return;
+        var chosen = groupIds.ToHashSet();
+        foreach (var group in _groups)
+        {
+            if (chosen.Contains(group.Id))
+            {
+                foreach (var id in selected)
+                {
+                    if (!group.BadgeIds.Contains(id))
+                        group.BadgeIds.Add(id);
+                }
+            }
+            else
+            {
+                group.BadgeIds.RemoveAll(selected.Contains);
+            }
+        }
+        SaveGroups();
+        RefreshGroupLabels();
+        ListPageView.Refresh();
+    }
+
+    private void RefreshGroupLabels()
+    {
+        foreach (var entry in Items)
+        {
+            entry.GroupText = string.Join("、", _groups.Where(group => group.BadgeIds.Contains(entry.Id)).Select(group => group.Name));
+        }
+    }
+
+    private void RemoveSelectionFromGroup()
+    {
+        var group = ActiveGroup();
+        if (group is null) return;
+        group.BadgeIds.RemoveAll(id => Items.Any(item => item.IsSelected && item.Id == id));
+        SaveGroups();
+        RefreshGroupLabels();
+        ListPageView.Refresh();
+    }
+
+    private BadgeGroup? ActiveGroup()
+        => string.IsNullOrEmpty(SelectedGroup?.Id) ? null : _groups.FirstOrDefault(group => group.Id == SelectedGroup.Id);
+
+    private async Task UseSelectedAsync()
+        => await UseSequenceAsync(ListPageView.Cast<BadgeEntry>().Where(entry => entry.IsSelected).ToList());
+
+    private async Task UseGroupAsync()
+    {
+        var group = ActiveGroup();
+        if (group is null) return;
+        var entries = group.BadgeIds
+            .Select(id => Items.FirstOrDefault(entry => entry.Id == id))
+            .OfType<BadgeEntry>()
+            .ToList();
+        await UseSequenceAsync(entries);
+    }
+
+    private async Task UseSequenceAsync(IReadOnlyList<BadgeEntry> entries)
+    {
+        if (entries.Count == 0 || _batchUsing) return;
+        IsBatchUsing = true;
+        try
+        {
+            for (var index = 0; index < entries.Count; index++)
+            {
+                await InjectAsync(entries[index]);
+                if (index < entries.Count - 1)
+                    await Task.Delay(TimeSpan.FromMilliseconds(1500));
+            }
+        }
+        finally
+        {
+            IsBatchUsing = false;
+        }
+    }
+
+    private void ReloadGroupChoices(string? selectId = null)
+    {
+        var selected = selectId ?? SelectedGroup?.Id ?? string.Empty;
+        GroupChoices.Clear();
+        GroupChoices.Add(new GroupChoice("", "全部"));
+        foreach (var group in _groups)
+            GroupChoices.Add(new GroupChoice(group.Id, group.Name));
+        SelectedGroup = GroupChoices.FirstOrDefault(choice => choice.Id == selected) ?? GroupChoices[0];
+    }
+
+    private void SaveGroups() => new BadgeGroupStore().Save(_groups);
+
+    private void RaiseBatchCommands()
+    {
+        (AddSelectionToGroupCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        (RemoveSelectionFromGroupCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        (UseSelectedCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
+        (UseGroupCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
+    }
+
     private void RaiseCommands()
     {
         (InjectCommand as AsyncRelayCommand<BadgeEntry>)?.RaiseCanExecuteChanged();
@@ -1136,4 +2328,14 @@ public sealed class BadgePageViewModel : ObservableObject
         (RefreshCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
         (InjectModuleCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
     }
+}
+
+public sealed record GroupChoice(string Id, string Name);
+
+public sealed class BadgeRevisionRow
+{
+    public required BadgeRevision Revision { get; init; }
+    public required string WhenText { get; init; }
+    public required string Summary { get; init; }
+    public bool CanRestore { get; init; }
 }

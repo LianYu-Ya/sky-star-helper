@@ -100,6 +100,20 @@
             </ui:Card>
 
             <ui:Card Padding="20" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="快捷使用" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="按下这个快捷键会唤起轮盘。必须以 Ctrl、Alt 或 Win 开头。"
+                               Style="{StaticResource CardCaption}" Margin="0,4,0,10" />
+                    <TextBox x:Name="WheelHotkeyBox" Height="36" Width="220" HorizontalAlignment="Left"
+                             Padding="8,0" VerticalContentAlignment="Center"
+                             Text="{Binding WheelHotkeyText, Mode=OneWay}"
+                             PreviewKeyDown="CaptureWheelHotkey" />
+                    <TextBlock Text="{Binding WheelHotkeyHint}" Margin="0,6,0,0" FontSize="12"
+                               Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+                </StackPanel>
+            </ui:Card>
+
+            <ui:Card Padding="20" Margin="0,0,0,16">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />

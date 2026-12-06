@@ -75,6 +75,7 @@ public partial class MainWindow
     {
         base.OnSourceInitialized(e);
         var handle = new WindowInteropHelper(this).Handle;
+        AppServices.Hotkeys.Pressed += OnWheelHotkey;
         AppServices.Hotkeys.Attach(handle);
         if (PresentationSource.FromVisual(this) is HwndSource source)
             source.AddHook((IntPtr _, int message, IntPtr wParam, IntPtr _, ref bool _) =>
@@ -83,6 +84,22 @@ public partial class MainWindow
                 return IntPtr.Zero;
             });
         _tray = TrayIcon.Install(this);
+    }
+
+    private void OnWheelHotkey(string id)
+    {
+        if (id != WheelStore.HotkeyId) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            var open = Application.Current.Windows.OfType<WheelOverlayWindow>().FirstOrDefault();
+            if (open is not null)
+            {
+                open.Activate();
+                return;
+            }
+
+            new WheelOverlayWindow().Show();
+        });
     }
 
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)

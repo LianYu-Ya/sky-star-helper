@@ -14,6 +14,7 @@ public static class AppServices
     public static UsageStore Usage { get; } = new();
     public static IconChoiceStore IconChoices { get; } = new();
     public static DeletedBadgeStore Deleted { get; } = new();
+    public static BadgeHistoryStore History { get; } = new();
     public static DebugModeService Debug { get; } = new();
     public static HotkeyService Hotkeys { get; } = new();
 
@@ -32,6 +33,7 @@ public static class AppServices
             Usage.Reload();
             IconChoices.Reload();
             Deleted.Reload();
+            History.Reload();
         };
     }
 }

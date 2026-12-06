@@ -13,7 +13,10 @@
 
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
             <infra:CoolingToAppearanceConverter x:Key="CoolingAppearance" />
+            <infra:UseChromeConverter x:Key="UseChrome" />
+            <infra:RatioToLengthConverter x:Key="RatioToLength" />
             <infra:ThemeChoiceAppearanceConverter x:Key="ThemeAppearance" />
+            <infra:ListSortMetaConverter x:Key="ListSortMeta" />
 
             <!-- NavigationView 默认会根据 Page 的 CanContentScroll 套一层动态 ScrollViewer，
                  会和页面自己的 ScrollViewer 冲突导致滚轮失效。这里统一关闭。 -->
@@ -107,10 +110,14 @@
                                 <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
                             </Border>
                             <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsMouseOver" Value="True" />
+                                        <Condition Property="controls:BadgeDrag.SuppressHover" Value="False" />
+                                    </MultiTrigger.Conditions>
                                     <Setter TargetName="RowBorder" Property="Background"
                                             Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                </Trigger>
+                                </MultiTrigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Setter.Value>

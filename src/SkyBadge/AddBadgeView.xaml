@@ -1,0 +1,66 @@
+<UserControl x:Class="SkyBadge.AddBadgeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             FontFamily="Microsoft YaHei UI">
+    <StackPanel Width="380">
+        <TextBlock Text="名字" Style="{StaticResource CardCaption}" Margin="0,0,0,4" />
+        <Grid>
+            <ui:TextBox Height="36" ClearButtonEnabled="False"
+                        PlaceholderText="{Binding NamePlaceholder}"
+                        Text="{Binding AddName, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock Text="请输入徽章名" Margin="11,0,8,0" IsHitTestVisible="False"
+                       VerticalAlignment="Center" FontSize="14"
+                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                       Visibility="{Binding ShowNameError, Converter={StaticResource BoolToVisibility}}" />
+            <Border Height="2" Margin="1,0,1,0" VerticalAlignment="Bottom" IsHitTestVisible="False"
+                    Background="{DynamicResource SystemFillColorCriticalBrush}"
+                    Visibility="{Binding ShowNameError, Converter={StaticResource BoolToVisibility}}" />
+        </Grid>
+        <TextBlock Text="链接" Style="{StaticResource CardCaption}" Margin="0,12,0,4" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid Grid.Column="0">
+                <ui:TextBox Height="36" ClearButtonEnabled="False"
+                            PlaceholderText="{Binding UrlPlaceholder}"
+                            Text="{Binding AddUrl, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Text="请输入徽章链接" Margin="11,0,8,0" IsHitTestVisible="False"
+                           VerticalAlignment="Center" FontSize="14"
+                           Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                           Visibility="{Binding ShowUrlError, Converter={StaticResource BoolToVisibility}}" />
+                <Border Height="2" Margin="1,0,1,0" VerticalAlignment="Bottom" IsHitTestVisible="False"
+                        Background="{DynamicResource SystemFillColorCriticalBrush}"
+                        Visibility="{Binding ShowUrlError, Converter={StaticResource BoolToVisibility}}" />
+            </Grid>
+            <TextBlock Grid.Row="1" Grid.Column="0" Margin="2,4,0,0" FontSize="12" TextWrapping="Wrap"
+                       Text="{Binding UrlHint}"
+                       Visibility="{Binding HasUrlHint, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding UrlHintIsError}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding UrlHintIsWarn}" Value="True">
+                                <Setter Property="Foreground" Value="#E06C00" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <ui:Button Grid.Row="0" Grid.Column="1" Content="粘贴" Appearance="Secondary"
+                       Icon="{ui:SymbolIcon ClipboardPaste24}"
+                       Height="36" Padding="12,0" Margin="8,0,0,0"
+                       FocusVisualStyle="{x:Null}"
+                       Command="{Binding PasteCommand}" />
+        </Grid>
+    </StackPanel>
+</UserControl>

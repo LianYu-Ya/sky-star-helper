@@ -44,6 +44,13 @@ public sealed class SmoothScrollViewer : ScrollViewer
         ScrollBySmooth(-delta / 120.0 * StepPixels);
     }
 
+    public void Nudge(double delta)
+    {
+        if (Math.Abs(delta) < 0.1 || ScrollableHeight <= 0) return;
+        if (_running && Math.Abs(_target - _offset) > 28) return;
+        ScrollBySmooth(delta);
+    }
+
     public void ScrollBySmooth(double delta)
     {
         var max = Math.Max(0, ScrollableHeight);

@@ -12,8 +12,15 @@ public sealed class HotkeyService
     private readonly Dictionary<string, (int Id, HotkeyGesture Gesture)> _byBadge = new(StringComparer.Ordinal);
 
     public event Action<string>? Pressed;
+    public event Action? Attached;
 
-    public void Attach(IntPtr window) => _window = window;
+    public bool IsAttached => _window != IntPtr.Zero;
+
+    public void Attach(IntPtr window)
+    {
+        _window = window;
+        Attached?.Invoke();
+    }
 
     public void HandleMessage(int message, IntPtr wParam)
     {

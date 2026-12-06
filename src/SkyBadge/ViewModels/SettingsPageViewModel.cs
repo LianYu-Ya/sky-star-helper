@@ -36,6 +36,9 @@ public sealed class SettingsPageViewModel : ObservableObject
         ResetDataDirCommand = new RelayCommand(ResetDataDir);
         OpenDataDirCommand = new RelayCommand(() => OpenPath("data"));
         ToggleDebugCommand = new RelayCommand(ToggleDebug);
+        WheelStore.EnsureLoaded();
+        WheelStore.Changed += () => Application.Current?.Dispatcher.BeginInvoke(() =>
+            OnPropertyChanged(nameof(WheelHotkeyText)));
         SetThemeCommand = new RelayCommand<string>(SetTheme);
         SetCloseBehaviorCommand = new RelayCommand<string>(mode =>
             AppServices.Theme.SetCloseToTray(string.Equals(mode, "Tray", StringComparison.OrdinalIgnoreCase)));
@@ -90,6 +93,46 @@ public sealed class SettingsPageViewModel : ObservableObject
     public bool DebugEnabled => AppServices.Debug.Enabled;
 
     public string DebugButtonText => DebugEnabled ? "关闭调试模式" : "开启调试模式";
+
+    private string _wheelHotkeyHint = string.Empty;
+
+    public string WheelHotkeyText => string.IsNullOrWhiteSpace(WheelStore.Hotkey) ? "未设置" : WheelStore.Hotkey;
+
+    public string WheelHotkeyHint
+    {
+        get => _wheelHotkeyHint;
+        private set => SetProperty(ref _wheelHotkeyHint, value);
+    }
+
+    public void ApplyWheelHotkey(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0)
+        {
+            WheelStore.SetHotkey(string.Empty);
+            AppServices.Hotkeys.Release(WheelStore.HotkeyId);
+            WheelHotkeyHint = string.Empty;
+            OnPropertyChanged(nameof(WheelHotkeyText));
+            return;
+        }
+
+        var other = BadgePageViewModel.Shared.Items.FirstOrDefault(item => HotkeyGesture.Same(item.Hotkey, text));
+        if (other is not null)
+        {
+            WheelHotkeyHint = $"和「{other.Name}」的快捷键冲突。";
+            return;
+        }
+
+        if (!AppServices.Hotkeys.TryBind(WheelStore.HotkeyId, text, out var error))
+        {
+            WheelHotkeyHint = error ?? "快捷键无法注册。";
+            return;
+        }
+
+        WheelStore.SetHotkey(text);
+        WheelHotkeyHint = string.Empty;
+        OnPropertyChanged(nameof(WheelHotkeyText));
+    }
 
     public event EventHandler? DebugConfirmRequested;
 

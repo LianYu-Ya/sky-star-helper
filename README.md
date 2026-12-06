@@ -11,7 +11,7 @@
 
 ## 使用
 
-从 [Releases](https://github.com/LianYu-Ya/sky-star-helper/releases) 下载安装包 `SkyBadge-Setup-*.exe` 安装即可。程序需要管理员权限才能向游戏进程加载模块。
+从 [Releases](https://github.com/LianYu-Ya/sky-star-helper/releases) 下载安装包 `sky-star-helper-Setup-*.exe` 安装即可。安装向导默认使用简体中文，也可以改成英文。程序需要管理员权限才能向游戏进程加载模块。
 
 首次启动需要先同意免责声明。
 
@@ -40,7 +40,7 @@ powershell -ExecutionPolicy Bypass -File installer\build.ps1
 ISCC.exe installer\SkyBadge.iss
 ```
 
-产物在 `installer\output\SkyBadge-Setup-*.exe`。
+产物在 `installer\output\sky-star-helper-Setup-*.exe`。安装脚本带简体中文和英文，中文系统会默认用中文界面。
 
 
 ## 免责声明

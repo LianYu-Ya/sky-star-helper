@@ -82,6 +82,26 @@ public static class AppPaths
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SkySaki", "SkyBadge", "appearance.json");
 
+    public static string BadgeViewPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SkySaki", "SkyBadge", "badge-view.txt");
+
+    public static string BadgeSortPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SkySaki", "SkyBadge", "badge-sort.txt");
+
+    public static string BadgeListSortPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SkySaki", "SkyBadge", "badge-list-sort.txt");
+
+    public static string WheelPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SkySaki", "SkyBadge", "wheel.txt");
+
+    public static string BadgeListOrderPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SkySaki", "SkyBadge", "badge-list-order.txt");
+
     public static string DisclaimerPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SkySaki", "SkyBadge", "disclaimer.json");

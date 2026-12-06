@@ -1,7 +1,7 @@
 namespace SkyBadge.Services;
 
 /// <summary>
-/// 只在本次运行有效。程序重新打开后是关闭的，不会写入配置。
+/// 只在本次运行有效，不会写入配置。每次打开程序时默认关闭。
 /// </summary>
 public sealed class DebugModeService
 {

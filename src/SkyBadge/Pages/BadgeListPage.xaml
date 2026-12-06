@@ -1,0 +1,409 @@
+<controls:SmoothScrollPage x:Class="SkyBadge.Pages.BadgeListPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:controls="clr-namespace:SkyBadge.Controls"
+      Title="徽章列表"
+      Background="Transparent"
+      ScrollViewer.CanContentScroll="False"
+      FontFamily="Microsoft YaHei UI">
+    <Grid>
+    <controls:SmoothScrollViewer x:Name="PageScroll"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Disabled"
+                                 CanContentScroll="False">
+        <StackPanel Margin="32,24,32,32" MaxWidth="1120" HorizontalAlignment="Stretch">
+            <TextBlock Text="徽章列表" Style="{StaticResource PageTitle}" />
+
+            <ui:Card Padding="20" Margin="0,0,0,16">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <ui:Button Content="列表" Height="32" Padding="12,0" Margin="0,0,8,0"
+                                   Appearance="{Binding ListAppearance}" FocusVisualStyle="{x:Null}"
+                                   Command="{Binding SetGridViewCommand}" CommandParameter="list" />
+                        <ui:Button Content="网格" Height="32" Padding="12,0" Margin="0,0,8,0"
+                                   Appearance="{Binding GridAppearance}" FocusVisualStyle="{x:Null}"
+                                   Command="{Binding SetGridViewCommand}" CommandParameter="grid" />
+                        <Grid Width="142" Height="32" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <ComboBox Height="32" Padding="8,0,28,0"
+                                      VerticalContentAlignment="Center"
+                                      SelectedIndex="{Binding ListSortIndex, Mode=OneWay}"
+                                      SelectionChanged="OnSortChanged"
+                                      DropDownOpened="OnSortDropDownOpened"
+                                      DropDownClosed="OnSortDropDownClosed"
+                                      FocusVisualStyle="{x:Null}">
+                                <ComboBoxItem Content="自定义" Tag="0" PreviewMouseLeftButtonDown="OnSortItemPressed" />
+                                <ComboBoxItem Content="按名称" Tag="1" PreviewMouseLeftButtonDown="OnSortItemPressed" />
+                                <ComboBoxItem Content="添加时间" Tag="2" PreviewMouseLeftButtonDown="OnSortItemPressed" />
+                                <ComboBoxItem Content="使用次数" Tag="3" PreviewMouseLeftButtonDown="OnSortItemPressed" />
+                            </ComboBox>
+                            <ui:Button Width="22" Height="22" Margin="0,0,24,0" Padding="0"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       Appearance="Transparent" FocusVisualStyle="{x:Null}"
+                                       ToolTip="{Binding ListSortDirectionTip}"
+                                       Click="OnSortDirectionClick"
+                                       Visibility="{Binding ListShowSortDirection, Converter={StaticResource BoolToVisibility}}">
+                                <ui:SymbolIcon Symbol="ArrowUp24" FontSize="16" RenderTransformOrigin="0.5,0.5">
+                                    <ui:SymbolIcon.RenderTransform>
+                                        <RotateTransform x:Name="SortArrowRotate" />
+                                    </ui:SymbolIcon.RenderTransform>
+                                </ui:SymbolIcon>
+                            </ui:Button>
+                        </Grid>
+                        <ComboBox Width="140" Height="32" Margin="0,0,8,0"
+                                  Padding="8,0,28,0"
+                                  VerticalContentAlignment="Center"
+                                  ItemsSource="{Binding GroupChoices}"
+                                  DisplayMemberPath="Name"
+                                  SelectedItem="{Binding SelectedGroup}"
+                                  FocusVisualStyle="{x:Null}" />
+                        <ui:Button Content="新建分组" Height="32" Padding="12,0"
+                                   Appearance="Secondary" FocusVisualStyle="{x:Null}"
+                                   Command="{Binding CreateGroupCommand}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <ui:Button Content="多选" Height="32" Padding="12,0" Margin="0,0,8,0"
+                                   Appearance="{Binding MultiSelectAppearance}" FocusVisualStyle="{x:Null}"
+                                   Command="{Binding ToggleMultiSelectCommand}" />
+                        <ui:Button Content="放入分组" Height="32" Padding="12,0" Margin="0,0,8,0"
+                                   Appearance="Secondary" FocusVisualStyle="{x:Null}"
+                                   Command="{Binding AddSelectionToGroupCommand}" />
+                        <ui:Button Content="移出分组" Height="32" Padding="12,0" Margin="0,0,8,0"
+                                   Appearance="Secondary" FocusVisualStyle="{x:Null}"
+                                   Command="{Binding RemoveSelectionFromGroupCommand}" />
+                        <ui:Button Content="使用本组" Height="32" Padding="12,0" Margin="0,0,8,0"
+                                   Appearance="Secondary" FocusVisualStyle="{x:Null}"
+                                   Command="{Binding UseGroupCommand}" />
+                        <ui:Button Content="一键使用" Height="32" Padding="12,0"
+                                   Appearance="Primary" FocusVisualStyle="{x:Null}"
+                                   Command="{Binding UseSelectedCommand}" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource CardCaption}" Margin="0,0,0,10"
+                               Text="不开多选时点徽章只能选中一个，仍可拖动排序。打开多选后可点选多个，不能拖动排序。一键使用时每个徽章间隔 1.5 秒。" />
+
+                    <ListBox x:Name="BadgeList" ItemsSource="{Binding ListPageView}"
+                             Visibility="{Binding ShowList, Converter={StaticResource BoolToVisibility}}"
+                             BorderThickness="0" Background="Transparent"
+                             HorizontalContentAlignment="Stretch"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                             ItemContainerStyle="{StaticResource BadgeListItemStyle}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="0" CornerRadius="6" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1"
+                                        PreviewMouseLeftButtonDown="OnBadgeDragStart"
+                                        PreviewMouseMove="OnBadgeDragMove"
+                                        PreviewMouseLeftButtonUp="OnBadgePress">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Opacity" Value="1" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDragging}" Value="True">
+                                                    <Setter Property="Opacity" Value="0" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.ColumnSpan="4" CornerRadius="6" IsHitTestVisible="False"
+                                                Background="#4D94C8FF" Tag="SelectWash">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Opacity" Value="0" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="Opacity" Value="1" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+                                        <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Margin="10,8" ClipToBounds="True"
+                                                Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                                MouseMove="OnDurationTipMove" MouseLeave="HideHoverTip">
+                                            <Grid>
+                                                <controls:DurationFill FullHeight="36" />
+                                                <ui:SymbolIcon Symbol="Star24" FontSize="16"
+                                                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <ui:SymbolIcon.Style>
+                                                        <Style TargetType="ui:SymbolIcon">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ui:SymbolIcon.Style>
+                                                </ui:SymbolIcon>
+                                                <Image Source="{Binding Icon}" Margin="4" Stretch="Uniform">
+                                                    <Image.Style>
+                                                        <Style TargetType="Image">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Image.Style>
+                                                </Image>
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="2,8,12,8" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                <TextBlock FontSize="11" TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding DataContext.ListSortIndex, RelativeSource={RelativeSource AncestorType=Page}}" Value="0">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                    <TextBlock.Text>
+                                                        <MultiBinding Converter="{StaticResource ListSortMeta}">
+                                                            <Binding Path="DataContext.ListSortIndex" RelativeSource="{RelativeSource AncestorType=Page}" />
+                                                            <Binding Path="CooldownLine" />
+                                                            <Binding Path="HasCooldownLine" />
+                                                            <Binding Path="AddedText" />
+                                                            <Binding Path="UseCountText" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+                                                </TextBlock>
+                                                <TextBlock FontSize="11" Margin="8,0,0,0"
+                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                           TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.Text>
+                                                        <MultiBinding Converter="{StaticResource ListSortMeta}" ConverterParameter="timing">
+                                                            <Binding Path="DataContext.ListSortIndex" RelativeSource="{RelativeSource AncestorType=Page}" />
+                                                            <Binding Path="CooldownLine" />
+                                                            <Binding Path="HasCooldownLine" />
+                                                            <Binding Path="AddedText" />
+                                                            <Binding Path="UseCountText" />
+                                                            <Binding Path="DurationLine" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+                                                    <TextBlock.Visibility>
+                                                        <MultiBinding Converter="{StaticResource ListSortMeta}" ConverterParameter="timing">
+                                                            <Binding Path="DataContext.ListSortIndex" RelativeSource="{RelativeSource AncestorType=Page}" />
+                                                            <Binding Path="CooldownLine" />
+                                                            <Binding Path="HasCooldownLine" />
+                                                            <Binding Path="AddedText" />
+                                                            <Binding Path="UseCountText" />
+                                                            <Binding Path="DurationLine" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Visibility>
+                                                </TextBlock>
+                                                <TextBlock FontSize="11" Margin="6,0,0,0"
+                                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                           Text="{Binding GroupText, StringFormat={} · {0}}"
+                                                           Visibility="{Binding HasGroupText, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <controls:AutoUseBox Grid.Column="2" Width="156" Margin="0,8,8,8" VerticalAlignment="Center" />
+                                        <Grid Grid.Column="3" Width="72" Height="32" Margin="0,8,10,8">
+                                            <ui:Button x:Name="UseButton"
+                                                       Padding="0" FocusVisualStyle="{x:Null}"
+                                                       HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                       MouseMove="OnCooldownTipMove" MouseLeave="HideHoverTip"
+                                                       Command="{Binding DataContext.InjectCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                       CommandParameter="{Binding}">
+                                                <ui:Button.Appearance>
+                                                    <MultiBinding Converter="{StaticResource UseChrome}" ConverterParameter="appearance">
+                                                        <Binding Path="DataContext.CanUseBadges" RelativeSource="{RelativeSource AncestorType=Page}" />
+                                                        <Binding Path="PaintSecondary" />
+                                                    </MultiBinding>
+                                                </ui:Button.Appearance>
+                                                <ui:Button.Content>
+                                                    <MultiBinding Converter="{StaticResource UseChrome}" ConverterParameter="content">
+                                                        <Binding Path="DataContext.CanUseBadges" RelativeSource="{RelativeSource AncestorType=Page}" />
+                                                        <Binding Path="PaintSecondary" />
+                                                    </MultiBinding>
+                                                </ui:Button.Content>
+                                            </ui:Button>
+                                            <controls:UseFace IsHitTestVisible="{Binding Celebrating}"
+                                                              Foreground="{Binding Foreground, ElementName=UseButton}">
+                                                <controls:UseFace.Visibility>
+                                                    <MultiBinding Converter="{StaticResource UseChrome}" ConverterParameter="visibility">
+                                                        <Binding Path="DataContext.CanUseBadges" RelativeSource="{RelativeSource AncestorType=Page}" />
+                                                        <Binding Path="PaintSecondary" />
+                                                    </MultiBinding>
+                                                </controls:UseFace.Visibility>
+                                            </controls:UseFace>
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <ItemsControl x:Name="BadgeGrid" ItemsSource="{Binding ListPageView}"
+                                  Visibility="{Binding IsGridView, Converter={StaticResource BoolToVisibility}}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Width="176" Margin="0,0,10,10" Padding="0" CornerRadius="8"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        PreviewMouseLeftButtonDown="OnBadgeDragStart"
+                                        PreviewMouseMove="OnBadgeDragMove"
+                                        PreviewMouseLeftButtonUp="OnBadgePress">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Opacity" Value="1" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDragging}" Value="True">
+                                                    <Setter Property="Opacity" Value="0" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Grid>
+                                    <Border CornerRadius="7" IsHitTestVisible="False" Background="#4D94C8FF" Tag="SelectWash">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Opacity" Value="0" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                        <Setter Property="Opacity" Value="1" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    </Border>
+                                    <StackPanel Margin="10">
+                                        <Grid Width="64" Height="64" HorizontalAlignment="Center">
+                                            <Border Width="64" Height="64" CornerRadius="8" HorizontalAlignment="Center" ClipToBounds="True"
+                                                    Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                                    MouseMove="OnDurationTipMove" MouseLeave="HideHoverTip">
+                                                <Grid>
+                                                    <controls:DurationFill FullHeight="64" CornerRadius="8" />
+                                                    <ui:SymbolIcon Symbol="Star24" FontSize="22"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                   Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}">
+                                                        <ui:SymbolIcon.Style>
+                                                            <Style TargetType="ui:SymbolIcon">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </ui:SymbolIcon.Style>
+                                                    </ui:SymbolIcon>
+                                                    <Image Source="{Binding Icon}" Margin="6" Stretch="Uniform">
+                                                        <Image.Style>
+                                                            <Style TargetType="Image">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Image.Style>
+                                                    </Image>
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
+                                        <StackPanel Margin="0,8,0,8">
+                                            <TextBlock Text="{Binding Name}" FontSize="13"
+                                                       TextTrimming="CharacterEllipsis" TextAlignment="Center" />
+                                            <TextBlock FontSize="11" Margin="0,4,0,0"
+                                                       TextAlignment="Center" TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.ListSortIndex, RelativeSource={RelativeSource AncestorType=Page}}" Value="0">
+                                                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                                <TextBlock.Text>
+                                                    <MultiBinding Converter="{StaticResource ListSortMeta}">
+                                                        <Binding Path="DataContext.ListSortIndex" RelativeSource="{RelativeSource AncestorType=Page}" />
+                                                        <Binding Path="CooldownLine" />
+                                                        <Binding Path="HasCooldownLine" />
+                                                        <Binding Path="AddedText" />
+                                                        <Binding Path="UseCountText" />
+                                                    </MultiBinding>
+                                                </TextBlock.Text>
+                                                <TextBlock.Visibility>
+                                                    <MultiBinding Converter="{StaticResource ListSortMeta}">
+                                                        <Binding Path="DataContext.ListSortIndex" RelativeSource="{RelativeSource AncestorType=Page}" />
+                                                        <Binding Path="CooldownLine" />
+                                                        <Binding Path="HasCooldownLine" />
+                                                        <Binding Path="AddedText" />
+                                                        <Binding Path="UseCountText" />
+                                                    </MultiBinding>
+                                                </TextBlock.Visibility>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <controls:AutoUseBox Width="156" HorizontalAlignment="Stretch" Margin="0,0,0,6" />
+                                        <Grid Height="30">
+                                            <ui:Button x:Name="UseButton"
+                                                       Padding="0" FocusVisualStyle="{x:Null}"
+                                                       HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                       MouseMove="OnCooldownTipMove" MouseLeave="HideHoverTip"
+                                                       Command="{Binding DataContext.InjectCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                       CommandParameter="{Binding}">
+                                                <ui:Button.Appearance>
+                                                    <MultiBinding Converter="{StaticResource UseChrome}" ConverterParameter="appearance">
+                                                        <Binding Path="DataContext.CanUseBadges" RelativeSource="{RelativeSource AncestorType=Page}" />
+                                                        <Binding Path="PaintSecondary" />
+                                                    </MultiBinding>
+                                                </ui:Button.Appearance>
+                                                <ui:Button.Content>
+                                                    <MultiBinding Converter="{StaticResource UseChrome}" ConverterParameter="content">
+                                                        <Binding Path="DataContext.CanUseBadges" RelativeSource="{RelativeSource AncestorType=Page}" />
+                                                        <Binding Path="PaintSecondary" />
+                                                    </MultiBinding>
+                                                </ui:Button.Content>
+                                            </ui:Button>
+                                            <controls:UseFace IsHitTestVisible="{Binding Celebrating}"
+                                                              Foreground="{Binding Foreground, ElementName=UseButton}">
+                                                <controls:UseFace.Visibility>
+                                                    <MultiBinding Converter="{StaticResource UseChrome}" ConverterParameter="visibility">
+                                                        <Binding Path="DataContext.CanUseBadges" RelativeSource="{RelativeSource AncestorType=Page}" />
+                                                        <Binding Path="PaintSecondary" />
+                                                    </MultiBinding>
+                                                </controls:UseFace.Visibility>
+                                            </controls:UseFace>
+                                        </Grid>
+                                    </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ui:Card>
+        </StackPanel>
+    </controls:SmoothScrollViewer>
+    <Popup x:Name="HoverTip" AllowsTransparency="True" IsHitTestVisible="False"
+           Placement="Relative" PopupAnimation="None" StaysOpen="True">
+        <Border Background="#F7FBFF" BorderBrush="#B7D4F5" BorderThickness="1"
+                CornerRadius="6" Padding="8,4">
+            <TextBlock x:Name="HoverTipText" FontSize="12" Foreground="#1B3A57" />
+        </Border>
+    </Popup>
+    </Grid>
+</controls:SmoothScrollPage>

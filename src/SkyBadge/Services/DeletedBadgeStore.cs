@@ -13,6 +13,8 @@ public sealed class DeletedBadge
     public int? CooldownSeconds { get; set; }
     public int? DurationSeconds { get; set; }
     public string? Hotkey { get; set; }
+    public DateTime AddedAt { get; set; }
+    public DateTime? ModifiedAt { get; set; }
     public DateTime DeletedAt { get; set; }
 
     public string WhenText => DeletedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm");

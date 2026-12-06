@@ -51,7 +51,7 @@ public sealed class LinkBook
 public sealed class LinksService
 {
     private const string DefaultFile = "badges.txt";
-    private const string SkyHost = "sky.thatg.co";
+    public const string SkyHost = "sky.thatg.co";
     private const string Header =
         "# 光遇徽章助手 —— 徽章列表\n# 在程序界面里添加/删除即可，一般不需要手改这个文件\n\n";
 
@@ -141,6 +141,8 @@ public sealed class LinksService
         int? pendingCooldown = null;
         int? pendingDuration = null;
         string? pendingHotkey = null;
+        DateTime? pendingAdded = null;
+        DateTime? pendingModified = null;
         var hasTime = false;
         foreach (var raw in text.Split('\n'))
         {
@@ -163,20 +165,38 @@ public sealed class LinksService
                 pendingHotkey = line["# hotkey:".Length..].Trim();
                 continue;
             }
+            if (line.StartsWith("# added:", StringComparison.OrdinalIgnoreCase))
+            {
+                pendingAdded = long.TryParse(line["# added:".Length..].Trim(), out var ticks)
+                    ? new DateTime(ticks, DateTimeKind.Utc)
+                    : null;
+                continue;
+            }
+            if (line.StartsWith("# modified:", StringComparison.OrdinalIgnoreCase))
+            {
+                pendingModified = long.TryParse(line["# modified:".Length..].Trim(), out var ticks)
+                    ? new DateTime(ticks, DateTimeKind.Utc)
+                    : null;
+                continue;
+            }
             if (line.StartsWith('#') || line.StartsWith("//"))
             {
                 pendingId = null;
                 pendingHotkey = null;
+                pendingAdded = null;
+                pendingModified = null;
                 hasTime = false;
                 continue;
             }
             if (IsUrl(line))
             {
                 var name = pending ?? $"徽章 {entries.Count + 1}";
-                entries.Add(CreateEntry(name, NormaliseUrl(line), pendingId, hasTime, pendingCooldown, pendingDuration, pendingHotkey));
+                entries.Add(CreateEntry(name, NormaliseUrl(line), pendingId, hasTime, pendingCooldown, pendingDuration, pendingHotkey, pendingAdded, pendingModified));
                 pending = null;
                 pendingId = null;
                 pendingHotkey = null;
+                pendingAdded = null;
+                pendingModified = null;
                 hasTime = false;
                 continue;
             }
@@ -184,10 +204,12 @@ public sealed class LinksService
             if (!string.IsNullOrEmpty(pairUrl))
             {
                 entries.Add(CreateEntry(string.IsNullOrWhiteSpace(pairName)
-                    ? $"徽章 {entries.Count + 1}" : pairName, pairUrl!, pendingId, hasTime, pendingCooldown, pendingDuration, pendingHotkey));
+                    ? $"徽章 {entries.Count + 1}" : pairName, pairUrl!, pendingId, hasTime, pendingCooldown, pendingDuration, pendingHotkey, pendingAdded, pendingModified));
                 pending = null;
                 pendingId = null;
                 pendingHotkey = null;
+                pendingAdded = null;
+                pendingModified = null;
                 hasTime = false;
             }
             else
@@ -204,7 +226,11 @@ public sealed class LinksService
             ? $"# time:c={FormatOptional(entry.CooldownSeconds)};d={FormatOptional(entry.DurationSeconds)}\n"
             : string.Empty;
         var hotkey = string.IsNullOrWhiteSpace(entry.Hotkey) ? string.Empty : $"# hotkey:{entry.Hotkey}\n";
-        return $"# id:{entry.Id}\n{time}{hotkey}{entry.Name}\n{entry.Url}\n\n";
+        var added = entry.AddedKnown ? $"# added:{entry.AddedAt.Ticks}\n" : string.Empty;
+        var modified = entry.ModifiedAt is DateTime modifiedAt && modifiedAt != default
+            ? $"# modified:{modifiedAt.Ticks}\n"
+            : string.Empty;
+        return $"# id:{entry.Id}\n{time}{hotkey}{added}{modified}{entry.Name}\n{entry.Url}\n\n";
     }
 
     private static string FormatOptional(int? value) => value?.ToString() ?? string.Empty;
@@ -225,15 +251,35 @@ public sealed class LinksService
     }
 
     private static BadgeEntry CreateEntry(
-        string name, string url, string? id, bool hasTime, int? cooldown, int? duration, string? hotkey)
+        string name, string url, string? id, bool hasTime, int? cooldown, int? duration, string? hotkey, DateTime? added, DateTime? modified)
     {
         var entry = new BadgeEntry(name, url, id);
         if (!string.IsNullOrWhiteSpace(hotkey)) entry.Hotkey = hotkey;
+        if (added is DateTime at)
+        {
+            entry.AddedAt = at;
+            entry.AddedKnown = true;
+        }
+        if (modified is DateTime modifiedAt)
+            entry.ModifiedAt = modifiedAt;
         if (!hasTime) return entry;
         entry.TimingKnown = true;
         entry.CooldownSeconds = cooldown;
         entry.DurationSeconds = duration;
         return entry;
+    }
+
+    public static bool TryAddScheme(string text, out string url)
+    {
+        var trimmed = text.Trim().TrimStart('/');
+        url = trimmed;
+        if (trimmed.Length == 0) return false;
+        if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!trimmed.Contains(SkyHost, StringComparison.OrdinalIgnoreCase)) return false;
+        url = "https://" + trimmed;
+        return true;
     }
 
     public static (bool ok, string note) CheckUrl(string url)

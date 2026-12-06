@@ -10,6 +10,13 @@ public partial class EditBadgeView
 
     private void IgnoreWheel(object sender, MouseWheelEventArgs e) => e.Handled = true;
 
+    private void OpenHistory(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is not BadgePageViewModel viewModel) return;
+        if (viewModel.ShowHistoryCommand.CanExecute(null))
+            viewModel.ShowHistoryCommand.Execute(null);
+    }
+
     private void CaptureHotkey(object sender, KeyEventArgs e)
     {
         e.Handled = true;
@@ -26,20 +33,8 @@ public partial class EditBadgeView
 
         var modifiers = Keyboard.Modifiers;
         if ((modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == 0)
-        {
-            System.Windows.MessageBox.Show("快捷键必须以 Ctrl、Alt 或 Win 开头。", "快捷键",
-                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
             return;
-        }
 
-        var text = HotkeyGesture.Format(modifiers, key);
-        if (viewModel.DescribeHotkey(text) is string conflict)
-        {
-            System.Windows.MessageBox.Show(conflict, "快捷键冲突",
-                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
-            return;
-        }
-
-        viewModel.EditHotkey = text;
+        viewModel.EditHotkey = HotkeyGesture.Format(modifiers, key);
     }
 }
